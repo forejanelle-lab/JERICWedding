@@ -42,6 +42,8 @@ import { ACCESS_TAGS, DEFAULT_GUEST_TAGS, EVENT_ACCESS, PAGE_ACCESS, canEditWebs
 import { clearAdminCookie, clearGateCookie, setAdminCookie } from "@/lib/gate/admin";
 import { checkSiteEditor, syncSiteEditors } from "@/lib/editors/client";
 import type { SiteEditor } from "@/lib/editors/match";
+import { fetchSharedBoard, syncSharedBoard } from "@/lib/board/client";
+import type { BoardDoc } from "@/lib/board/store";
 import { fetchSharedInvites, syncSharedInvites } from "@/lib/invites/client";
 import { fetchSharedRsvps, syncSharedRsvp } from "@/lib/rsvp/client";
 import { mergeRsvpLists } from "@/lib/rsvp/merge";
@@ -60,6 +62,55 @@ const siteImageTimes: Record<string, number> = {};
 const dirtyPhotoIds = new Set<string>();
 let queuedSiteContent = false;
 let guestListEpoch = 0;
+const boardRemoved = new Set<string>();
+
+function boardFromState(state: HubState): BoardDoc {
+  return {
+    guests: state.guests,
+    rides: state.rides,
+    seatAsks: state.seatAsks,
+    messages: state.messages,
+    guestbook: state.guestbook,
+    songs: state.songs,
+    announcements: state.announcements,
+    removed: [...boardRemoved],
+  };
+}
+
+function hasBoardContent(state: HubState) {
+  return (
+    boardRemoved.size > 0 ||
+    state.guests.length > 0 ||
+    state.rides.length > 0 ||
+    state.seatAsks.length > 0 ||
+    state.messages.length > 0 ||
+    state.guestbook.length > 0 ||
+    state.songs.length > 0 ||
+    state.announcements.length > 0
+  );
+}
+
+function applyBoard(prev: HubState, remote: BoardDoc): HubState {
+  for (const id of remote.removed) boardRemoved.add(id);
+  const merge = <T extends { id: string }>(local: T[], incoming: T[]) => {
+    const map = new Map(incoming.filter((item) => !boardRemoved.has(item.id)).map((item) => [item.id, item]));
+    for (const item of local) {
+      if (boardRemoved.has(item.id) || map.has(item.id)) continue;
+      map.set(item.id, item);
+    }
+    return [...map.values()];
+  };
+  return {
+    ...prev,
+    guests: merge(prev.guests, remote.guests),
+    rides: merge(prev.rides, remote.rides),
+    seatAsks: merge(prev.seatAsks, remote.seatAsks),
+    messages: merge(prev.messages, remote.messages),
+    guestbook: merge(prev.guestbook, remote.guestbook),
+    songs: merge(prev.songs, remote.songs),
+    announcements: merge(prev.announcements, remote.announcements),
+  };
+}
 
 function withoutInlineImages(state: HubState): HubState {
   return {
@@ -481,6 +532,7 @@ export function HubProvider({
 }) {
   const [state, setState] = useState<HubState>(EMPTY_STATE);
   const [ready, setReady] = useState(false);
+  const [boardReady, setBoardReady] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -620,6 +672,37 @@ export function HubProvider({
       cancelled = true;
     };
   }, [ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    let cancelled = false;
+    const epoch = guestListEpoch;
+    void fetchSharedBoard().then((remote) => {
+      if (cancelled || epoch !== guestListEpoch) return;
+      if (remote) setState((prev) => (epoch === guestListEpoch ? applyBoard(prev, remote) : prev));
+      setBoardReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ready]);
+
+  useEffect(() => {
+    if (!ready || !boardReady) return;
+    if (!hasBoardContent(state)) return;
+    void syncSharedBoard(boardFromState(state));
+  }, [
+    ready,
+    boardReady,
+    state.adminAuthed,
+    state.guests,
+    state.rides,
+    state.seatAsks,
+    state.messages,
+    state.guestbook,
+    state.songs,
+    state.announcements,
+  ]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1049,6 +1132,10 @@ export function HubProvider({
       if (!current) return prev;
       const allowed = prev.identity?.guestId === current.authorId || prev.adminAuthed;
       if (!allowed) return prev;
+      boardRemoved.add(id);
+      for (const ask of prev.seatAsks) {
+        if (ask.rideId === id) boardRemoved.add(ask.id);
+      }
       return {
         ...prev,
         rides: prev.rides.filter((ride) => ride.id !== id),
@@ -1120,13 +1207,14 @@ export function HubProvider({
   }, []);
 
   const deleteMessage = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      messages: prev.messages.filter((message) => {
-        const mine = message.authorId === prev.identity?.guestId;
-        return message.id === id ? !(mine || prev.adminAuthed) : true;
-      }),
-    }));
+    setState((prev) => {
+      const message = prev.messages.find((item) => item.id === id);
+      if (!message) return prev;
+      const mine = message.authorId === prev.identity?.guestId;
+      if (!(mine || prev.adminAuthed)) return prev;
+      boardRemoved.add(id);
+      return { ...prev, messages: prev.messages.filter((item) => item.id !== id) };
+    });
   }, []);
 
   const heartMessage = useCallback((id: string) => {
@@ -1332,12 +1420,11 @@ export function HubProvider({
           const current = prev.invites[index];
           const nextEmail = email || current.email;
           if (current.entered && nextEmail === current.email) return prev;
-          return {
-            ...prev,
-            invites: prev.invites.map((invite, i) =>
-              i === index ? { ...invite, email: nextEmail, entered: true } : invite,
-            ),
-          };
+          const invites = prev.invites.map((invite, i) =>
+            i === index ? { ...invite, email: nextEmail, entered: true } : invite,
+          );
+          void syncSharedInvites(invites);
+          return { ...prev, invites };
         }
 
         const walkIn: InviteRecord = {
@@ -1354,7 +1441,9 @@ export function HubProvider({
           invited: false,
           entered: true,
         };
-        return { ...prev, invites: [walkIn, ...prev.invites] };
+        const invites = [walkIn, ...prev.invites];
+        void syncSharedInvites(invites);
+        return { ...prev, invites };
       });
     },
     [],
@@ -1369,6 +1458,7 @@ export function HubProvider({
   }, []);
 
   const moderateSong = useCallback((id: string, approved: boolean) => {
+    if (!approved) boardRemoved.add(id);
     setState((prev) => ({
       ...prev,
       songs: approved
@@ -1870,6 +1960,7 @@ export function HubProvider({
   }, []);
 
   const deleteGuestbook = useCallback((id: string) => {
+    boardRemoved.add(id);
     setState((prev) => ({ ...prev, guestbook: prev.guestbook.filter((note) => note.id !== id) }));
   }, []);
 
@@ -1881,7 +1972,11 @@ export function HubProvider({
     void fetch("/api/invites", { method: "DELETE" }).catch(() => undefined);
     void fetch("/api/visits", { method: "DELETE" }).catch(() => undefined);
     void fetch("/api/rsvp", { method: "DELETE" }).catch(() => undefined);
-    setState((prev) => ({
+    setState((prev) => {
+      for (const item of [...prev.guests, ...prev.rides, ...prev.seatAsks, ...prev.messages, ...prev.guestbook, ...prev.songs]) {
+        boardRemoved.add(item.id);
+      }
+      return {
       ...EMPTY_STATE,
       adminAuthed: true,
       heroImage: prev.heroImage,
@@ -1898,7 +1993,8 @@ export function HubProvider({
       pageAccess: prev.pageAccess,
       accessTags: prev.accessTags,
       announcements: prev.announcements,
-    }));
+    };
+    });
   }, []);
 
   const value = useMemo<HubContextValue>(
