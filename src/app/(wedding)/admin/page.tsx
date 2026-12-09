@@ -9,6 +9,7 @@ import { PhotoFolderEditor } from "@/components/site/PhotoFolders";
 import { householdNames, useHub } from "@/lib/hub/store";
 import { parseInviteCsv, formatDate, formatTime, relativeTime } from "@/lib/hub/utils";
 import { sendRideDigestNow } from "@/lib/rides/actions";
+import { sendRsvpListNow } from "@/lib/rsvp/actions";
 import type { EventId, InviteRecord, RsvpRecord, StayArea } from "@/lib/hub/types";
 import type { SiteVisit, VisitorSummary } from "@/lib/visits/types";
 
@@ -242,16 +243,19 @@ function RsvpBoard({ rsvps }: { rsvps: RsvpRecord[] }) {
         <p className="max-w-xl font-sans text-sm text-charcoal/65">
           Change a reply here without sending another confirmation email. Unmatched names are added to the invite list.
         </p>
-        <button
-          type="button"
-          className="btn-secondary !min-h-11 !px-4 !py-2"
-          onClick={() => {
-            setAdding(true);
-            setEditingId(null);
-          }}
-        >
-          Add RSVP
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <SendRsvpListButton />
+          <button
+            type="button"
+            className="btn-secondary !min-h-11 !px-4 !py-2"
+            onClick={() => {
+              setAdding(true);
+              setEditingId(null);
+            }}
+          >
+            Add RSVP
+          </button>
+        </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -1246,6 +1250,32 @@ function RegistryLinkEditor() {
   );
 }
 
+function SendRsvpListButton() {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        disabled={busy}
+        className="btn-secondary !min-h-11 !px-4 !py-2"
+        onClick={() => {
+          setBusy(true);
+          void sendRsvpListNow()
+            .then((result) => {
+              if (result.error) setNote(result.error === "admin" ? "Sign in as admin to send." : result.error);
+              else setNote(`Sent the RSVP list to ${result.result?.recipient ?? "admin"}.`);
+            })
+            .finally(() => setBusy(false));
+        }}
+      >
+        Email RSVP list
+      </button>
+      {note ? <p className="font-sans text-sm text-taupe">{note}</p> : null}
+    </div>
+  );
+}
+
 function SendRideDigestButton() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1263,8 +1293,8 @@ function SendRideDigestButton() {
               else if (result.result?.skipped) {
                 const why = result.result.reason;
                 setNote(
-                  why === "empty"
-                    ? "No new ride posts to send."
+                  why === "empty" || why === "no-requests"
+                    ? "No ride requests, so no email went out."
                     : why === "no-recipients"
                       ? "No guest emails to send to."
                       : why === "no-mailer"
@@ -1276,7 +1306,7 @@ function SendRideDigestButton() {
             .finally(() => setBusy(false));
         }}
       >
-        Send today's ride emails
+        Send this week's ride emails
       </button>
       {note ? <p className="font-sans text-sm text-taupe">{note}</p> : null}
     </div>

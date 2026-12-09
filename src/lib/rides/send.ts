@@ -37,8 +37,8 @@ function buildHtml(offers: DigestPost[], requests: DigestPost[], email: string) 
 <html><body style="margin:0;background:#F9F7F2;font-family:Georgia,serif">
   <div style="max-width:560px;margin:0 auto;padding:32px 24px;background:#F9F7F2;color:#242424">
     <p style="letter-spacing:0.2em;text-transform:uppercase;font-size:11px;color:#77736C;font-family:Helvetica,Arial,sans-serif">Janelle &amp; Eric</p>
-    <h1 style="font-weight:300;font-size:28px;letter-spacing:0.08em;text-transform:uppercase;margin:8px 0 8px">Today's ride board</h1>
-    <p style="font-size:15px;line-height:1.5;color:#77736C">A summary of new posts from today. Coordinate on the ride board.</p>
+    <h1 style="font-weight:300;font-size:28px;letter-spacing:0.08em;text-transform:uppercase;margin:8px 0 8px">This week's ride board</h1>
+    <p style="font-size:15px;line-height:1.5;color:#77736C">New posts from the ride board. This goes out once a week, and only when someone has asked for a ride.</p>
     ${offerBlock}
     ${requestBlock}
     <p style="margin-top:28px"><a href="${origin}/rides" style="display:inline-block;background:#2D3B2D;color:#F9F7F2;text-decoration:none;padding:12px 18px;border-radius:999px;font-family:Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:0.16em;text-transform:uppercase">Open ride board</a></p>
@@ -69,13 +69,20 @@ async function sendResend(to: string, subject: string, html: string) {
   return { ok: true, skipped: false };
 }
 
-export async function sendDailyRideDigest() {
+export async function sendWeeklyRideDigest() {
   const store = await loadDigestStore();
   const posts = pendingDigestPosts(store);
   const offers = posts.filter((post) => post.kind === "offer");
   const requests = posts.filter((post) => post.kind === "request");
-  if (!offers.length && !requests.length) {
-    return { sent: 0, skipped: true, reason: "empty" as const, offers: 0, requests: 0, recipients: 0 };
+  if (!requests.length) {
+    return {
+      sent: 0,
+      skipped: true,
+      reason: posts.length ? ("no-requests" as const) : ("empty" as const),
+      offers: offers.length,
+      requests: 0,
+      recipients: 0,
+    };
   }
 
   const recipients = store.subscribers.filter((email) => !store.unsubscribed.includes(email));
@@ -99,7 +106,7 @@ export async function sendDailyRideDigest() {
     offers.length ? `${offers.length} driving` : "",
     requests.length ? `${requests.length} need a ride` : "",
   ].filter(Boolean);
-  const subject = `Ride board today — ${parts.join(", ")} · Janelle & Eric`;
+  const subject = `Ride board this week — ${parts.join(", ")} · Janelle & Eric`;
 
   for (const email of recipients) {
     await sendResend(email, subject, buildHtml(offers, requests, email));

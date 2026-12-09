@@ -3,7 +3,7 @@ const RSVP_LIST_NAME = "Website RSVPs";
 const YES_CAMPAIGN = "RSVP Yes Confirmation";
 const NO_CAMPAIGN = "RSVP No Confirmation";
 const SENDER_FALLBACK = { name: "JERIC Wedding", email: "janellefore98@gmail.com" };
-const RSVP_NOTIFY_EMAIL = "emperorpenguin0522@gmail.com";
+export const RSVP_NOTIFY_EMAIL = "emperorpenguin0522@gmail.com";
 
 export type RsvpBrevoInput = {
   attending: boolean;
@@ -184,6 +184,24 @@ async function sendRsvpConfirmation(input: RsvpBrevoInput & { firstName: string;
 
   if (sent.ok) return { sent: true as const };
   return { sent: false as const, error: sent.text || "Brevo confirmation email failed" };
+}
+
+export async function sendAdminHtmlEmail(input: { subject: string; htmlContent: string; tag: string }) {
+  if (!apiKey()) {
+    return { sent: false as const, error: "BREVO_API_KEY is not configured" };
+  }
+  const sent = await brevoFetch("/smtp/email", {
+    method: "POST",
+    body: JSON.stringify({
+      sender: SENDER_FALLBACK,
+      to: [{ email: RSVP_NOTIFY_EMAIL }],
+      subject: input.subject,
+      htmlContent: input.htmlContent,
+      tags: [input.tag],
+    }),
+  });
+  if (sent.ok) return { sent: true as const };
+  return { sent: false as const, error: sent.text || "Brevo admin email failed" };
 }
 
 async function sendRsvpNotify(input: {

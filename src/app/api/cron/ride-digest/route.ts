@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { sendDailyRideDigest } from "@/lib/rides/send";
+import { sendWeeklyRideDigest } from "@/lib/rides/send";
 import { GATE_PASSCODE } from "@/lib/gate/session";
 
 function authorized(request: NextRequest) {
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
   if (!authorized(request)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const result = await sendDailyRideDigest();
+  const result = await sendWeeklyRideDigest();
   return NextResponse.json(result);
 }
 
@@ -22,6 +22,6 @@ export async function POST(request: NextRequest) {
   if (!authorized(request)) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const result = await sendDailyRideDigest();
+  const result = await sendWeeklyRideDigest();
   return NextResponse.json(result);
 }

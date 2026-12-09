@@ -296,7 +296,7 @@ export const it: Record<string, string> = {
   "rsvp.italyGuestLine": "{name} — ospite in Italia",
 
   "rides.title": "Serve un passaggio?",
-  "rides.intro": "Offri un posto o chiedine uno. A fine giornata inviamo a tutti in lista un riepilogo. Disiscriviti quando vuoi.",
+  "rides.intro": "Offri un posto o chiedine uno. Una volta a settimana, se qualcuno ha chiesto un passaggio, inviamo un riepilogo a tutti in lista. Se nessuno ha chiesto, non inviamo email. Disiscriviti quando vuoi.",
   "rides.editPost": "Modifica l'annuncio",
   "rides.enterDetails": "Inserisci i dettagli",
   "rides.iCanDrive": "Posso guidare",
@@ -670,7 +670,7 @@ export const it: Record<string, string> = {
   "me.allowContact": "Permetti agli altri ospiti di contattarmi",
   "me.showLeaderboard": "Mostra il mio nome in classifica",
   "me.signOut": "Esci da questo dispositivo",
-  "me.unsubscribeRides": "Annulla le email quotidiane sui passaggi",
+  "me.unsubscribeRides": "Annulla le email settimanali sui passaggi",
   "me.unsubscribedRides": "Iscritto rimosso dalle email sui passaggi",
   "me.address": "Indirizzo",
   "me.addressPh": "Via, città, codice postale",

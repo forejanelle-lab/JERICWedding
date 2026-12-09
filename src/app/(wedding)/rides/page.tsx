@@ -29,7 +29,7 @@ export default function RidesPage() {
             Need a Ride?
           </EditText>
           <EditText id="rides.intro" as="p" className="mt-1 font-sans text-sm text-charcoal/60">
-            Offer a seat or request one. At the end of the day we email everyone on the list a short summary. Unsubscribe anytime.
+            Offer a seat or request one. Once a week, if someone asked for a ride, we email everyone on the list. If nobody asked, no email goes out. Unsubscribe anytime.
           </EditText>
         </div>
       </div>

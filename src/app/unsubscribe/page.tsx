@@ -34,7 +34,7 @@ function UnsubscribeInner() {
           {status === "ok"
             ? `Ride board summaries will no longer go to ${email}. You can still use the ride board on the site.`
             : status === "working"
-              ? "Removing this address from the daily ride summary."
+              ? "Removing this address from the weekly ride summary."
               : "Check the link from your email, or unsubscribe from My Weekend."}
         </p>
       </div>
