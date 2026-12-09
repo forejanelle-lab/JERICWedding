@@ -1,7 +1,7 @@
 import type { AccessTag, EventId, HubState, InviteRecord } from "@/lib/hub/types";
 
 export const ACCESS_TAGS: AccessTag[] = [
-  { id: "welcome", label: "Welcome Dinner" },
+  { id: "welcome", label: "Welcome Party" },
   { id: "wedding", label: "Wedding Day" },
   { id: "brunch", label: "Farewell Brunch" },
   { id: "play", label: "Games" },

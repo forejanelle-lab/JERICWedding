@@ -265,13 +265,6 @@ export type AccessTag = {
   label: string;
 };
 
-export type StoryBeat = {
-  year: string;
-  title: string;
-  body: string;
-  image?: string;
-};
-
 export type HubState = {
   identity: Identity | null;
   guests: Guest[];
@@ -295,6 +288,7 @@ export type HubState = {
   subscribedEmail: string | null;
   heroImage: string;
   siteCopy: Record<string, string>;
+  siteCopyUpdatedAt: Record<string, number>;
   siteImages: Record<string, string>;
   siteHidden: string[];
   hiddenPages: string[];

@@ -6,12 +6,18 @@ import { EditText } from "@/components/site/EditText";
 import { useHub } from "@/lib/hub/store";
 import { mapsUrl } from "@/lib/hub/utils";
 import { canEditWebsite, isWeekendEventHidden, weekendEventHideId } from "@/lib/hub/access";
+import { WEEKEND_FRESH_AFTER } from "@/lib/hub/content";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import type { WeekendEvent } from "@/lib/hub/types";
+
+function known(value: string) {
+  return Boolean(value && value !== "TBD");
+}
 
 export function EventPopup({ event, onClose }: { event: WeekendEvent; onClose: () => void }) {
   const { state, hideSiteItem } = useHub();
   const { t } = useI18n();
+  const editing = canEditWebsite(state) && state.siteEditing;
 
   useEffect(() => {
     const onKey = (keyboard: KeyboardEvent) => {
@@ -36,10 +42,10 @@ export function EventPopup({ event, onClose }: { event: WeekendEvent; onClose: (
         >
           {t("ui.close")}
         </button>
-        <EditText id={`weekend.${event.id}.detail.meta`} as="p" className="label-caps text-olive">
+        <EditText id={`weekend.${event.id}.detail.meta`} as="p" savedAfter={WEEKEND_FRESH_AFTER} className="label-caps text-olive">
           {`${event.day} · ${event.date}`}
         </EditText>
-        <EditText id={`weekend.${event.id}.detail.title`} as="h2" className="mt-3 pr-12 font-serif text-3xl font-light tracking-[0.08em] uppercase">
+        <EditText id={`weekend.${event.id}.detail.title`} as="h2" savedAfter={WEEKEND_FRESH_AFTER} className="mt-3 pr-12 font-serif text-3xl font-light tracking-[0.08em] uppercase">
           {event.title}
         </EditText>
         {canEditWebsite(state) ? (
@@ -52,46 +58,56 @@ export function EventPopup({ event, onClose }: { event: WeekendEvent; onClose: (
         <dl className="mt-6 space-y-4 font-sans text-sm">
           <div>
             <dt className="label-caps">{t("event.time")}</dt>
-            <EditText id={`weekend.${event.id}.time`} as="dd" className="mt-1 text-charcoal/80">
-              {`${event.time} – ${event.endTime}`}
+            <EditText id={`weekend.${event.id}.time`} as="dd" savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 text-charcoal/80">
+              {event.endTime ? `${event.time} – ${event.endTime}` : event.time}
             </EditText>
           </div>
           <div>
             <dt className="label-caps">{t("event.location")}</dt>
-            <EditText id={`weekend.${event.id}.location`} as="dd" className="mt-1 text-charcoal/80">
+            <EditText id={`weekend.${event.id}.location`} as="dd" savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 text-charcoal/80">
               {event.location}
             </EditText>
           </div>
-          <div>
-            <dt className="label-caps">{t("event.address")}</dt>
-            <EditText id={`weekend.${event.id}.address`} as="dd" className="mt-1 text-charcoal/80">
-              {event.address}
-            </EditText>
-          </div>
-          <div>
-            <dt className="label-caps">{t("event.dress")}</dt>
-            <EditText id={`weekend.${event.id}.dress`} as="dd" className="mt-1 text-charcoal/80">
-              {event.dress}
-            </EditText>
-          </div>
-          <div>
-            <dt className="label-caps">{t("event.transport")}</dt>
-            <EditText id={`weekend.${event.id}.transport`} as="dd" multiline className="mt-1 text-charcoal/80">
-              {event.transport}
-            </EditText>
-          </div>
-          <div>
-            <dt className="label-caps">{t("event.notes")}</dt>
-            <EditText id={`weekend.${event.id}.notes`} as="dd" multiline className="mt-1 leading-relaxed text-charcoal/80">
-              {event.notes}
-            </EditText>
-          </div>
+          {known(event.address) || editing ? (
+            <div>
+              <dt className="label-caps">{t("event.address")}</dt>
+              <EditText id={`weekend.${event.id}.address`} as="dd" savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 text-charcoal/80">
+                {event.address}
+              </EditText>
+            </div>
+          ) : null}
+          {known(event.dress) || editing ? (
+            <div>
+              <dt className="label-caps">{t("event.dress")}</dt>
+              <EditText id={`weekend.${event.id}.dress`} as="dd" savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 text-charcoal/80">
+                {event.dress}
+              </EditText>
+            </div>
+          ) : null}
+          {known(event.transport) || editing ? (
+            <div>
+              <dt className="label-caps">{t("event.transport")}</dt>
+              <EditText id={`weekend.${event.id}.transport`} as="dd" multiline savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 text-charcoal/80">
+                {event.transport}
+              </EditText>
+            </div>
+          ) : null}
+          {known(event.notes) || editing ? (
+            <div>
+              <dt className="label-caps">{t("event.notes")}</dt>
+              <EditText id={`weekend.${event.id}.notes`} as="dd" multiline savedAfter={WEEKEND_FRESH_AFTER} className="mt-1 leading-relaxed text-charcoal/80">
+                {event.notes}
+              </EditText>
+            </div>
+          ) : null}
         </dl>
         <div className="mt-5 flex flex-wrap gap-3">
-          <AddToCalendar event={event} />
-          <a href={mapsUrl(event.mapQuery)} target="_blank" rel="noreferrer" className="btn-secondary">
-            {t("ui.openMap")}
-          </a>
+          {known(event.time) && event.dtstart ? <AddToCalendar event={event} /> : null}
+          {event.mapQuery ? (
+            <a href={mapsUrl(event.mapQuery)} target="_blank" rel="noreferrer" className="btn-secondary">
+              {t("ui.openMap")}
+            </a>
+          ) : null}
           {state.adminAuthed && !isWeekendEventHidden(state, event.id) ? (
             <button
               type="button"

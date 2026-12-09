@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isCoupleAdmin } from "@/lib/hub/content";
 import { getGateSession, hasAdminCookie } from "@/lib/gate/auth";
 import { personIsSiteEditor } from "@/lib/editors/store";
-import { loadSiteContent, mergeSiteImages, replaceSiteContent, resetSiteContent } from "@/lib/site-content/store";
+import { applySiteContent, loadSiteContent, resetSiteContent } from "@/lib/site-content/store";
 import type { SiteContent } from "@/lib/site-content/types";
 
 export const dynamic = "force-dynamic";
@@ -29,20 +29,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
   const body = (await request.json()) as Partial<SiteContent>;
-  const current = await loadSiteContent();
-  const images = mergeSiteImages(current, body.siteImages, body.siteImageUpdatedAt);
-  await replaceSiteContent({
-    siteCopy: { ...current.siteCopy, ...(body.siteCopy ?? {}) },
-    siteImages: images.siteImages,
-    siteImageUpdatedAt: images.siteImageUpdatedAt,
-    siteHidden: Array.isArray(body.siteHidden) ? body.siteHidden : current.siteHidden,
-    hiddenPages: Array.isArray(body.hiddenPages) ? body.hiddenPages : current.hiddenPages,
-    heroImage: body.heroImage ?? current.heroImage,
-    photoFolders: Array.isArray(body.photoFolders) ? body.photoFolders : current.photoFolders,
-    gameQuestions: body.gameQuestions ?? current.gameQuestions,
-    photoQuestions: body.photoQuestions ?? current.photoQuestions,
-    predictionQuestions: body.predictionQuestions ?? current.predictionQuestions,
-  });
+  const saved = await applySiteContent(body);
+  if (!saved) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   return NextResponse.json({ ok: true });
 }
 

@@ -13,16 +13,20 @@ export function EditText({
   className = "",
   children,
   multiline = false,
+  savedAfter = 0,
 }: {
   id: string;
   as?: Tag;
   className?: string;
   children: string;
   multiline?: boolean;
+  savedAfter?: number;
 }) {
   const { state, updateSiteCopy } = useHub();
   const { locale, has, t } = useI18n();
-  const saved = state.siteCopy[id];
+  const stored = state.siteCopy[id];
+  const storedAt = Number(state.siteCopyUpdatedAt?.[id] ?? 0);
+  const saved = stored && (!savedAfter || storedAt > savedAfter) ? stored : "";
   const english = saved || children;
   const translated = !state.siteEditing && locale !== "en" && has(id) ? t(id) : children;
   const value = saved || translated;

@@ -5,7 +5,17 @@ import { EditText } from "@/components/site/EditText";
 import { EventPopup } from "@/components/site/EventPopup";
 import { PageHeader, SectionWrap } from "@/components/site/PageHeader";
 import { canEditWebsite, canSeeEvent, isWeekendEventHidden, weekendEventHideId } from "@/lib/hub/access";
-import { WEEKEND_EVENTS } from "@/lib/hub/content";
+import { WEEKEND_EVENTS, WEEKEND_FRESH_AFTER } from "@/lib/hub/content";
+import type { WeekendEvent } from "@/lib/hub/types";
+
+function eventWhen(event: WeekendEvent) {
+  const timeTbd = !event.time || event.time === "TBD";
+  const placeTbd = !event.location || event.location === "TBD";
+  if (timeTbd && placeTbd) return "Time and location TBD";
+  if (placeTbd) return `${event.time} · Location TBD`;
+  if (timeTbd) return `Time TBD · ${event.location}`;
+  return `${event.time} · ${event.location}`;
+}
 import { useHub } from "@/lib/hub/store";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 
@@ -90,13 +100,14 @@ export default function WeekendPage() {
                       <EditText
                         id={`weekend.${event.id}.title`}
                         as="p"
+                        savedAfter={WEEKEND_FRESH_AFTER}
                         className={`font-serif text-xl tracking-[0.06em] uppercase ${admin ? "pr-20" : ""}`}
                       >
                         {event.title}
                       </EditText>
                       <div className="mt-1 font-sans text-sm text-charcoal/60">
-                        <EditText id={`weekend.${event.id}.when`} as="span">
-                          {`${event.time} · ${event.location}`}
+                        <EditText id={`weekend.${event.id}.when`} as="span" savedAfter={WEEKEND_FRESH_AFTER}>
+                          {eventWhen(event)}
                         </EditText>
                       </div>
                       <p className="mt-2 font-sans text-[0.55rem] uppercase tracking-[0.16em] text-olive">

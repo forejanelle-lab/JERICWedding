@@ -38,7 +38,7 @@ import type {
 } from "@/lib/hub/types";
 import { mergePhotoFolders, nextPhotoFolderId, normalizePhotoFolders } from "@/lib/hub/albums";
 import { ADMIN_CODE, KNOW_US_QUESTIONS, PHOTO_QUESTIONS, PREDICTION_QUESTIONS, TRIVIA_QUESTIONS, isCoupleAdmin } from "@/lib/hub/content";
-import { ACCESS_TAGS, DEFAULT_GUEST_TAGS, EVENT_ACCESS, PAGE_ACCESS, canTogglePageHidden, identityCanEditSite, pageKey, slugifyTag } from "@/lib/hub/access";
+import { ACCESS_TAGS, DEFAULT_GUEST_TAGS, EVENT_ACCESS, PAGE_ACCESS, canEditWebsite, canTogglePageHidden, identityCanEditSite, pageKey, slugifyTag } from "@/lib/hub/access";
 import { clearAdminCookie, clearGateCookie, setAdminCookie } from "@/lib/gate/admin";
 import { checkSiteEditor, syncSiteEditors } from "@/lib/editors/client";
 import type { SiteEditor } from "@/lib/editors/match";
@@ -123,6 +123,7 @@ const EMPTY_STATE: HubState = {
   subscribedEmail: null,
   heroImage: DEFAULT_HERO,
   siteCopy: {},
+  siteCopyUpdatedAt: {},
   siteImages: {},
   siteHidden: [],
   hiddenPages: [],
@@ -216,6 +217,7 @@ function contentFromState(state: HubState): SiteContent {
   );
   return {
     siteCopy: state.siteCopy,
+    siteCopyUpdatedAt: state.siteCopyUpdatedAt ?? {},
     siteImages,
     siteImageUpdatedAt,
     siteHidden: state.siteHidden,
@@ -226,6 +228,56 @@ function contentFromState(state: HubState): SiteContent {
     photoQuestions: state.photoQuestions,
     predictionQuestions: state.predictionQuestions,
   };
+}
+
+function asTimes(value: unknown): Record<string, number> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).flatMap(([key, time]) => {
+      const stamp = Number(time);
+      return Number.isFinite(stamp) ? [[key, stamp] as const] : [];
+    }),
+  );
+}
+
+function mergeLoadedCopy(
+  localCopy: Record<string, string>,
+  localTimes: Record<string, number>,
+  remoteCopy: Record<string, string>,
+  remoteTimes: Record<string, number>,
+  editor: boolean,
+) {
+  const siteCopy: Record<string, string> = {};
+  const siteCopyUpdatedAt: Record<string, number> = {};
+  const ids = new Set([...Object.keys(localCopy), ...Object.keys(remoteCopy)]);
+  for (const id of ids) {
+    const local = typeof localCopy[id] === "string" ? localCopy[id] : "";
+    const remote = typeof remoteCopy[id] === "string" ? remoteCopy[id] : "";
+    const localAt = Number(localTimes[id] ?? 0);
+    const remoteAt = Number(remoteTimes[id] ?? 0);
+    if (dirtySiteCopy.has(id) && local) {
+      siteCopy[id] = local;
+      siteCopyUpdatedAt[id] = localAt || Date.now();
+      continue;
+    }
+    if (local && !remote) {
+      siteCopy[id] = local;
+      siteCopyUpdatedAt[id] = localAt || Date.now();
+      if (editor) dirtySiteCopy.add(id);
+      continue;
+    }
+    if (local && localAt > remoteAt) {
+      siteCopy[id] = local;
+      siteCopyUpdatedAt[id] = localAt;
+      if (editor) dirtySiteCopy.add(id);
+      continue;
+    }
+    if (remote) {
+      siteCopy[id] = remote;
+      if (remoteAt) siteCopyUpdatedAt[id] = remoteAt;
+    }
+  }
+  return { siteCopy, siteCopyUpdatedAt };
 }
 
 let siteContentReady = false;
@@ -469,6 +521,7 @@ export function HubProvider({
               ? DEFAULT_HERO
               : parsed.heroImage,
           siteCopy: parsed.siteCopy && typeof parsed.siteCopy === "object" ? parsed.siteCopy : {},
+          siteCopyUpdatedAt: asTimes(parsed.siteCopyUpdatedAt),
           siteImages: {
             ...(parsed.siteImages && typeof parsed.siteImages === "object" ? parsed.siteImages : {}),
             ...cachedSiteImages,
@@ -627,14 +680,17 @@ export function HubProvider({
           if (String(src).startsWith("data:") && (!remoteImages[id] || localAt > remoteAt)) dirtySiteImages.add(id);
         }
         const remoteCopy = remote.siteCopy && typeof remote.siteCopy === "object" ? remote.siteCopy : {};
-        const siteCopy = { ...remoteCopy };
-        for (const id of dirtySiteCopy) {
-          const local = prev.siteCopy[id];
-          if (typeof local === "string") siteCopy[id] = local;
-        }
+        const loadedCopy = mergeLoadedCopy(
+          prev.siteCopy ?? {},
+          prev.siteCopyUpdatedAt ?? {},
+          remoteCopy,
+          asTimes(remote.siteCopyUpdatedAt),
+          canEditWebsite(prev),
+        );
         const next = {
           ...prev,
-          siteCopy,
+          siteCopy: loadedCopy.siteCopy,
+          siteCopyUpdatedAt: loadedCopy.siteCopyUpdatedAt,
           siteImages,
           siteHidden: Array.isArray(remote.siteHidden) ? remote.siteHidden : [],
           hiddenPages: Array.isArray(remote.hiddenPages) ? remote.hiddenPages : [],
@@ -647,6 +703,7 @@ export function HubProvider({
         };
         const shouldShare =
           queuedSiteContent ||
+          dirtySiteCopy.size > 0 ||
           dirtySiteImages.size > 0 ||
           (!sameJson(gameQuestions, remote.gameQuestions) &&
             !sameJson(gameQuestions, { "know-us": KNOW_US_QUESTIONS, trivia: TRIVIA_QUESTIONS })) ||
@@ -1717,9 +1774,14 @@ export function HubProvider({
   }, []);
 
   const updateSiteCopy = useCallback((id: string, value: string) => {
+    const updatedAt = Date.now();
     dirtySiteCopy.add(id);
     setState((prev) => {
-      const next = { ...prev, siteCopy: { ...prev.siteCopy, [id]: value } };
+      const next = {
+        ...prev,
+        siteCopy: { ...prev.siteCopy, [id]: value },
+        siteCopyUpdatedAt: { ...(prev.siteCopyUpdatedAt ?? {}), [id]: updatedAt },
+      };
       publishSiteContent(next);
       return next;
     });
@@ -1795,6 +1857,7 @@ export function HubProvider({
       adminAuthed: true,
       heroImage: prev.heroImage,
       siteCopy: prev.siteCopy,
+      siteCopyUpdatedAt: prev.siteCopyUpdatedAt,
       siteImages: prev.siteImages,
       siteHidden: prev.siteHidden,
       hiddenPages: prev.hiddenPages,

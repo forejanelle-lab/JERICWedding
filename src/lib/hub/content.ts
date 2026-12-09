@@ -9,7 +9,6 @@ import type {
   Side,
   SongCategory,
   StayArea,
-  StoryBeat,
   WeekendEvent,
 } from "@/lib/hub/types";
 
@@ -101,59 +100,66 @@ export const STAY_LABELS: Record<StayArea, string> = {
 };
 
 export const EVENT_LABELS: Record<EventId, string> = {
-  welcome: "Welcome Dinner",
+  welcome: "Welcome Party",
   ceremony: "Ceremony",
   reception: "Reception",
   brunch: "Farewell Brunch",
 };
+
+/** Saved weekend text from before this schedule is ignored. Later edits still stick. */
+export const WEEKEND_FRESH_AFTER = Date.parse("2026-12-09T01:00:00.000Z");
+
+const VENUE = "Casale dei Mascioni";
+const VENUE_ADDRESS = "Casale dei Mascioni, San Prisco (CE), Campania, Italy";
+const VENUE_MAP = "Casale+dei+Mascioni+San+Prisco";
 
 export const WEEKEND_EVENTS: WeekendEvent[] = [
   {
     id: "welcome",
     day: "Saturday",
     date: "September 4, 2027",
-    title: "Welcome Dinner",
-    time: "7:00 PM",
-    endTime: "10:30 PM",
-    location: "Casale dei Mascioni",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Garden evening — linen, silk, and comfortable shoes",
-    transport: "Shuttles from Naples and Caserta hotels at 6:15 PM. Taxis ~35 minutes from Naples.",
-    notes: "An al fresco dinner among the olive trees. Come hungry, come as you are, come ready to meet everyone.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
-    dtstart: "20270904T170000Z",
-    dtend: "20270904T203000Z",
+    title: "Welcome Party",
+    time: "TBD",
+    endTime: "",
+    location: "TBD",
+    address: "",
+    dress: "",
+    transport: "",
+    notes: "",
+    mapQuery: "",
+    dtstart: "",
+    dtend: "",
   },
   {
     id: "ceremony",
     day: "Sunday",
     date: "September 5, 2027",
     title: "Ceremony",
-    time: "4:30 PM",
-    endTime: "5:30 PM",
-    location: "Garden terrace, Casale dei Mascioni",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Black tie optional — elevated European elegance",
-    transport: "Please arrive by 4:00 PM. Shuttles depart recommended hotels at 3:15 PM.",
-    notes: "Vows in the garden overlooking the Campania countryside. Unplugged ceremony — phones away, hearts open.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
-    dtstart: "20270905T143000Z",
-    dtend: "20270905T153000Z",
+    time: "5:00 PM",
+    endTime: "",
+    location: VENUE,
+    address: VENUE_ADDRESS,
+    dress: "",
+    transport: "",
+    notes: "",
+    mapQuery: VENUE_MAP,
+    dtstart: "20270905T150000Z",
+    dtend: "20270905T160000Z",
   },
   {
     id: "cocktails",
     day: "Sunday",
     date: "September 5, 2027",
     title: "Cocktail Hour",
-    time: "5:30 PM",
-    endTime: "7:00 PM",
-    location: "Upper terrace",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Black tie optional",
-    transport: "On site — a short walk from the ceremony garden.",
-    notes: "Aperitivo, canapés, and golden-hour light. Spritzes will be poured.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
-    dtstart: "20270905T153000Z",
+    time: "6:00 PM",
+    endTime: "",
+    location: VENUE,
+    address: VENUE_ADDRESS,
+    dress: "",
+    transport: "",
+    notes: "",
+    mapQuery: VENUE_MAP,
+    dtstart: "20270905T160000Z",
     dtend: "20270905T170000Z",
   },
   {
@@ -162,82 +168,47 @@ export const WEEKEND_EVENTS: WeekendEvent[] = [
     date: "September 5, 2027",
     title: "Reception",
     time: "7:00 PM",
-    endTime: "9:30 PM",
-    location: "Courtyard, Casale dei Mascioni",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Black tie optional",
-    transport: "On site",
-    notes: "A multi-course Italian feast, family-style, under the stars. Speeches, toasts, and the first dance.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
+    endTime: "",
+    location: VENUE,
+    address: VENUE_ADDRESS,
+    dress: "",
+    transport: "",
+    notes: "",
+    mapQuery: VENUE_MAP,
     dtstart: "20270905T170000Z",
-    dtend: "20270905T193000Z",
-  },
-  {
-    id: "dancing",
-    day: "Sunday",
-    date: "September 5, 2027",
-    title: "Dancing",
-    time: "9:30 PM",
-    endTime: "1:00 AM",
-    location: "Courtyard & terrace",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Comfortable shoes recommended",
-    transport: "Return shuttles begin at 11:30 PM and run until 1:15 AM.",
-    notes: "The floor is yours. Late-night bites and limoncello around 11:30 PM.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
-    dtstart: "20270905T193000Z",
-    dtend: "20270905T230000Z",
+    dtend: "20270905T190000Z",
   },
   {
     id: "brunch",
     day: "Monday",
     date: "September 6, 2027",
     title: "Farewell Brunch",
-    time: "11:00 AM",
-    endTime: "2:00 PM",
-    location: "Casale dei Mascioni",
-    address: "Casale dei Mascioni, San Prisco (CE), Campania, Italy",
-    dress: "Relaxed daytime chic",
-    transport: "Optional shuttle from Naples hotels at 10:15 AM. Taxis readily available.",
-    notes: "One last toast in the Italian sun — coffee, cornetti, and lingering goodbyes.",
-    mapQuery: "Casale+dei+Mascioni+San+Prisco",
-    dtstart: "20270906T090000Z",
-    dtend: "20270906T120000Z",
+    time: "TBD",
+    endTime: "",
+    location: "TBD",
+    address: "",
+    dress: "",
+    transport: "",
+    notes: "",
+    mapQuery: "",
+    dtstart: "",
+    dtend: "",
   },
 ];
 
-export const STORY_BEATS: StoryBeat[] = [
-  {
-    year: "2020",
-    title: "We met",
-    body: "A crowded salsa class in Brooklyn. Eric asked Janelle to dance — she said yes, and neither of them sat down for the rest of the night.",
-    image: "/images/couple-story.jpg",
-  },
-  {
-    year: "2021",
-    title: "First adventure",
-    body: "Our first trip together: a long weekend with no itinerary, too much coffee, and the quiet realization that ordinary days felt different with each other.",
-    image: "/images/couple-story-alt.jpg",
-  },
-  {
-    year: "2023",
-    title: "Italy, the first time",
-    body: "We fell for Campania immediately — the light, the food, the unhurried evenings. Casale dei Mascioni was a last-minute visit. We both went quiet walking the gardens.",
-    image: "/images/casale-mascioni.jpg",
-  },
-  {
-    year: "2026",
-    title: "We got engaged",
-    body: "Sunset on the Amalfi Coast. Limoncello. A ring hidden in a jacket pocket. Janelle cried. Eric did too, eventually.",
-    image: "/images/couple-proposal.jpg",
-  },
-  {
-    year: "2027",
-    title: "We're getting married",
-    body: "We're going back to the place that felt like home — with the people who made us who we are.",
-    image: "/images/venue-estate.jpg",
-  },
-];
+export const OUR_STORY = {
+  kicker: "Our Story",
+  title: "The Night We Met",
+  date: "April 8, 2017",
+  body: "On April 8, Eric hosted a birthday party for his roommate — the birthday was in March — because he forgot. Janelle and her friends were in the area looking for parties to attend. Eric was the “bouncer,” and he only charged $10 for a group of six. For a college party, that was cheap and unheard of.\n\nJanelle was immediately interested in Eric. After three flirtatious attempts and an initial rejection to exchange numbers, she cut her losses and was convinced he wasn't interested. The next day, Janelle got a text: “Hey, it's Eric from last night.” The rest was history.",
+} as const;
+
+export const OUR_STORY_COPY: Record<string, string> = {
+  "story.met.kicker": OUR_STORY.kicker,
+  "story.met.title": OUR_STORY.title,
+  "story.met.date": OUR_STORY.date,
+  "story.met.body": OUR_STORY.body,
+};
 
 export const KNOW_US_QUESTIONS: QuizQuestion[] = [
   {
@@ -403,6 +374,22 @@ export const SONG_CATEGORIES: { id: SongCategory; label: string }[] = [
   { id: "classics", label: "Classics" },
   { id: "guilty", label: "Guilty Pleasures" },
 ];
+
+export const AREA_PICKS = ["palazzo-reale", "pompeii", "l-antica-pizzeria", "positano"] as const;
+
+export const TRAVEL_CHECKS = [
+  { id: "rsvp", text: "RSVP by June 1, and say who's coming with you" },
+  { id: "passport", text: "Check that your passport covers the whole trip" },
+  { id: "visa", text: "Check whether you need a visa or ETIAS for Italy" },
+  { id: "flights", text: "Book flights into Naples, or Rome plus the train to Napoli Centrale" },
+  { id: "stay", text: "Book a place to stay for September 4–6" },
+  { id: "bank", text: "Tell your bank you'll be in Italy" },
+  { id: "cash", text: "Plan on euros — cards work in cities, less so in small towns" },
+  { id: "adapter", text: "Pack a plug adapter. Italy uses types C, F, and L" },
+  { id: "phone", text: "Set up a phone plan or eSIM that works in Europe" },
+  { id: "shoes", text: "Pack shoes for gardens, gravel, and stone streets" },
+  { id: "arrival", text: "Add your flight times on the RSVP, or check the ride board" },
+] as const;
 
 export const PLACES: Place[] = [
   {
