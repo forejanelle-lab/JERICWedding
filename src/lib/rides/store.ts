@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import type { RideKind } from "@/lib/hub/types";
 import { isUsableEmail, normalizeEmail } from "@/lib/rides/emails";
 
@@ -168,8 +169,16 @@ async function toFile(store: DigestStore) {
 }
 
 export async function loadDigestStore(): Promise<DigestStore> {
+  const shared = await readDurableJson("ride-digest");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store;
+  }
   const cached = memory().store;
-  if (cached) return cached;
+  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
+    return cached;
+  }
   const store =
     (await fromKv()) ??
     (await fromSupabase()) ??
@@ -181,7 +190,9 @@ export async function loadDigestStore(): Promise<DigestStore> {
 
 async function saveDigestStore(store: DigestStore) {
   memory().store = store;
+  const wrote = await writeDurableJson("ride-digest", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save the ride digest.");
 }
 
 export async function queueDigestPost(input: {

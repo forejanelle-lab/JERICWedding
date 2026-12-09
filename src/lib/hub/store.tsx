@@ -227,6 +227,13 @@ function contentFromState(state: HubState): SiteContent {
     gameQuestions: state.gameQuestions,
     photoQuestions: state.photoQuestions,
     predictionQuestions: state.predictionQuestions,
+    ...(state.adminAuthed || state.siteEditor
+      ? {
+          eventAccess: state.eventAccess,
+          pageAccess: state.pageAccess,
+          accessTags: state.accessTags,
+        }
+      : {}),
   };
 }
 
@@ -700,6 +707,9 @@ export function HubProvider({
           gameQuestions,
           photoQuestions,
           predictionQuestions,
+          eventAccess: remote.eventAccess ? { ...prev.eventAccess, ...remote.eventAccess } : prev.eventAccess,
+          pageAccess: remote.pageAccess ? { ...prev.pageAccess, ...remote.pageAccess } : prev.pageAccess,
+          accessTags: remote.accessTags?.length ? remote.accessTags : prev.accessTags,
         };
         const shouldShare =
           queuedSiteContent ||
@@ -1724,11 +1734,19 @@ export function HubProvider({
   }, []);
 
   const setEventAccess = useCallback((eventId: string, tags: string[]) => {
-    setState((prev) => ({ ...prev, eventAccess: { ...prev.eventAccess, [eventId]: tags } }));
+    setState((prev) => {
+      const next = { ...prev, eventAccess: { ...prev.eventAccess, [eventId]: tags } };
+      publishSiteContent(next);
+      return next;
+    });
   }, []);
 
   const setPageAccess = useCallback((href: string, tags: string[]) => {
-    setState((prev) => ({ ...prev, pageAccess: { ...prev.pageAccess, [href]: tags } }));
+    setState((prev) => {
+      const next = { ...prev, pageAccess: { ...prev.pageAccess, [href]: tags } };
+      publishSiteContent(next);
+      return next;
+    });
   }, []);
 
   const addAccessTag = useCallback((label: string) => {
@@ -1738,34 +1756,45 @@ export function HubProvider({
       const used = new Set(prev.accessTags.map((tag) => tag.id));
       let id = slugifyTag(name);
       if (used.has(id)) id = `${id}-${Math.random().toString(36).slice(2, 5)}`;
-      return { ...prev, accessTags: [...prev.accessTags, { id, label: name }] };
+      const next = { ...prev, accessTags: [...prev.accessTags, { id, label: name }] };
+      publishSiteContent(next);
+      return next;
     });
   }, []);
 
   const updateAccessTag = useCallback((id: string, label: string) => {
     const name = label.trim();
     if (!name) return;
-    setState((prev) => ({
-      ...prev,
-      accessTags: prev.accessTags.map((tag) => (tag.id === id ? { ...tag, label: name } : tag)),
-    }));
+    setState((prev) => {
+      const next = {
+        ...prev,
+        accessTags: prev.accessTags.map((tag) => (tag.id === id ? { ...tag, label: name } : tag)),
+      };
+      publishSiteContent(next);
+      return next;
+    });
   }, []);
 
   const removeAccessTag = useCallback((id: string) => {
-    setState((prev) => ({
-      ...prev,
-      accessTags: prev.accessTags.filter((tag) => tag.id !== id),
-      invites: prev.invites.map((invite) => ({
-        ...invite,
-        tags: invite.tags.filter((tag) => tag !== id),
-      })),
-      eventAccess: Object.fromEntries(
-        Object.entries(prev.eventAccess).map(([key, tags]) => [key, tags.filter((tag) => tag !== id)]),
-      ),
-      pageAccess: Object.fromEntries(
-        Object.entries(prev.pageAccess).map(([key, tags]) => [key, tags.filter((tag) => tag !== id)]),
-      ),
-    }));
+    setState((prev) => {
+      const next = {
+        ...prev,
+        accessTags: prev.accessTags.filter((tag) => tag.id !== id),
+        invites: prev.invites.map((invite) => ({
+          ...invite,
+          tags: invite.tags.filter((tag) => tag !== id),
+        })),
+        eventAccess: Object.fromEntries(
+          Object.entries(prev.eventAccess).map(([key, tags]) => [key, tags.filter((tag) => tag !== id)]),
+        ),
+        pageAccess: Object.fromEntries(
+          Object.entries(prev.pageAccess).map(([key, tags]) => [key, tags.filter((tag) => tag !== id)]),
+        ),
+      };
+      publishSiteContent(next);
+      void syncSharedInvites(next.invites);
+      return next;
+    });
   }, []);
 
   const logoutAdmin = useCallback(() => {

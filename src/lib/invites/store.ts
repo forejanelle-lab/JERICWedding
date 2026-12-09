@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import { DEFAULT_GUEST_TAGS } from "@/lib/hub/access";
 import type { EventId, InviteRecord } from "@/lib/hub/types";
 
@@ -155,8 +156,16 @@ async function toFile(store: InviteStore) {
 }
 
 export async function loadInviteStore(): Promise<InviteStore> {
+  const shared = await readDurableJson("invites");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store;
+  }
   const cached = memory().store;
-  if (cached) return cached;
+  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
+    return cached;
+  }
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { ...EMPTY, invites: [] };
   memory().store = store;
   return store;
@@ -164,7 +173,9 @@ export async function loadInviteStore(): Promise<InviteStore> {
 
 async function saveInviteStore(store: InviteStore) {
   memory().store = store;
+  const wrote = await writeDurableJson("invites", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save the guest list.");
 }
 
 export async function replaceInvites(invites: InviteRecord[]) {

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import { isListedEditor, normalizeEditor, type SiteEditor } from "@/lib/editors/match";
 
 export type EditorStore = {
@@ -128,8 +129,16 @@ async function toFile(store: EditorStore) {
 }
 
 export async function loadEditorStore(): Promise<EditorStore> {
+  const shared = await readDurableJson("editors");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store;
+  }
   const cached = memory().store;
-  if (cached) return cached;
+  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
+    return cached;
+  }
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { ...EMPTY, editors: [] };
   memory().store = store;
   return store;
@@ -137,7 +146,9 @@ export async function loadEditorStore(): Promise<EditorStore> {
 
 async function saveEditorStore(store: EditorStore) {
   memory().store = store;
+  const wrote = await writeDurableJson("editors", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save editors.");
 }
 
 export async function replaceEditors(editors: SiteEditor[]) {

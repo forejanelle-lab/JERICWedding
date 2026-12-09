@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import type { EventId, RsvpRecord, StayArea } from "@/lib/hub/types";
 import { rsvpIdentityKey } from "@/lib/rsvp/merge";
 
@@ -169,8 +170,16 @@ async function toFile(store: RsvpStore) {
 }
 
 export async function loadRsvpStore(): Promise<RsvpStore> {
+  const shared = await readDurableJson("rsvps");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store;
+  }
   const cached = memory().store;
-  if (cached) return cached;
+  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
+    return cached;
+  }
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { ...EMPTY, rsvps: [] };
   memory().store = store;
   return store;
@@ -178,7 +187,9 @@ export async function loadRsvpStore(): Promise<RsvpStore> {
 
 async function saveRsvpStore(store: RsvpStore) {
   memory().store = store;
+  const wrote = await writeDurableJson("rsvps", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save RSVPs.");
 }
 
 export async function upsertRsvp(input: Partial<RsvpRecord>) {

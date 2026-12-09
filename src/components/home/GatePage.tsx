@@ -87,8 +87,8 @@ export function GatePage({
 
   const matches = useMemo(() => {
     const q = name.trim().toLowerCase();
-    if (!q) return options.slice(0, 8);
-    return options.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 8);
+    if (!q) return options;
+    return options.filter((item) => item.label.toLowerCase().includes(q));
   }, [name, options]);
 
   const selected = useMemo(() => {

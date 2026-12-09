@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import type { GuestPhoto } from "@/lib/hub/types";
 
 const FILE = path.join(process.cwd(), ".data", "photos.json");
@@ -127,8 +128,15 @@ async function toFile(store: PhotoStore) {
 }
 
 export async function loadPhotos(): Promise<GuestPhoto[]> {
-  const cached = memory().store;
-  if (cached) return normalizeStore(cached).photos;
+  const shared = await readDurableJson("photos");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store.photos;
+  }
+  if ((shared.configured && !shared.ok && memory().store) || (!shared.configured && memory().store)) {
+    return normalizeStore(memory().store).photos;
+  }
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { photos: [] };
   memory().store = store;
   return store.photos;
@@ -137,7 +145,9 @@ export async function loadPhotos(): Promise<GuestPhoto[]> {
 async function savePhotos(photos: GuestPhoto[]) {
   const store = { photos: photos.slice(0, MAX_PHOTOS) };
   memory().store = store;
+  const wrote = await writeDurableJson("photos", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save photos.");
   return store.photos;
 }
 

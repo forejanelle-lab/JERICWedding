@@ -14,7 +14,11 @@ export async function POST(request: Request) {
   }
   const body = (await request.json()) as { invites?: InviteRecord[] };
   const invites = Array.isArray(body.invites) ? body.invites : [];
-  await replaceInvites(invites);
+  try {
+    await replaceInvites(invites);
+  } catch {
+    return NextResponse.json({ error: "save-failed" }, { status: 503 });
+  }
   return NextResponse.json({ ok: true });
 }
 

@@ -1,8 +1,9 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import { normalizePhotoFolders } from "@/lib/hub/albums";
 import { OUR_STORY_COPY } from "@/lib/hub/content";
-import type { PhotoQuestion, PredictionQuestion, QuizQuestion } from "@/lib/hub/types";
+import type { AccessTag, PhotoQuestion, PredictionQuestion, QuizQuestion } from "@/lib/hub/types";
 import type { SiteContent } from "@/lib/site-content/types";
 
 const FILE = path.join(process.cwd(), ".data", "site-content.json");
@@ -55,6 +56,26 @@ function asGameQuestions(value: unknown): Record<string, QuizQuestion[]> | undef
   return entries.length ? Object.fromEntries(entries) : undefined;
 }
 
+function asTagMap(value: unknown): Record<string, string[]> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>).flatMap(([key, tags]) => {
+    if (!Array.isArray(tags)) return [];
+    return [[key, tags.map(String)] as const];
+  });
+  return entries.length ? Object.fromEntries(entries) : undefined;
+}
+
+function asAccessTags(value: unknown): AccessTag[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const tags = value.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const id = String((item as AccessTag).id ?? "").trim();
+    const label = String((item as AccessTag).label ?? "").trim();
+    return id && label ? [{ id, label }] : [];
+  });
+  return tags.length ? tags : undefined;
+}
+
 function asTimes(value: unknown): Record<string, number> {
   if (!value || typeof value !== "object") return {};
   return Object.fromEntries(
@@ -98,6 +119,9 @@ function normalizeStore(raw: unknown): SiteContent {
     gameQuestions: asGameQuestions(value.gameQuestions),
     photoQuestions: asQuestionList<PhotoQuestion>(value.photoQuestions),
     predictionQuestions: asQuestionList<PredictionQuestion>(value.predictionQuestions),
+    eventAccess: asTagMap(value.eventAccess),
+    pageAccess: asTagMap(value.pageAccess),
+    accessTags: asAccessTags(value.accessTags),
     revision: Number.isFinite(Number(value.revision)) ? Number(value.revision) : 0,
   };
 }
@@ -264,8 +288,20 @@ async function toFile(store: SiteContent): Promise<boolean> {
   }
 }
 
+async function readBlobSource(): Promise<SourceRead> {
+  const read = await readDurableJson("site-content");
+  if (!read.configured) return { configured: false };
+  if (!read.ok) return { configured: true, ok: false };
+  if (!read.value) return { configured: true, ok: true, store: null };
+  return { configured: true, ok: true, store: normalizeStore(read.value) };
+}
+
+async function toBlob(store: SiteContent): Promise<boolean | null> {
+  return writeDurableJson("site-content", store);
+}
+
 async function readSources() {
-  return Promise.all([readKv(), readSupabase(), readFileSource()]);
+  return Promise.all([readBlobSource(), readKv(), readSupabase(), readFileSource()]);
 }
 
 function combineSources(reads: SourceRead[], includeMemory: boolean) {
@@ -286,8 +322,8 @@ export async function loadSiteContent(): Promise<SiteContent> {
 
 async function saveSiteContent(store: SiteContent): Promise<boolean> {
   memory().store = store;
-  const [kv, supabase, file] = await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
-  const durable = [kv, supabase].filter((result): result is boolean => result !== null);
+  const [blob, kv, supabase, file] = await Promise.all([toBlob(store), toKv(store), toSupabase(store), toFile(store)]);
+  const durable = [blob, kv, supabase].filter((result): result is boolean => result !== null);
   if (durable.length) return durable.some(Boolean) || file;
   return file;
 }
@@ -309,6 +345,9 @@ function withPatch(current: SiteContent, patch: Partial<SiteContent>) {
       gameQuestions: patch.gameQuestions ?? current.gameQuestions,
       photoQuestions: patch.photoQuestions ?? current.photoQuestions,
       predictionQuestions: patch.predictionQuestions ?? current.predictionQuestions,
+      eventAccess: patch.eventAccess ?? current.eventAccess,
+      pageAccess: patch.pageAccess ?? current.pageAccess,
+      accessTags: patch.accessTags ?? current.accessTags,
       revision: (current.revision ?? 0) + 1,
     }),
   );

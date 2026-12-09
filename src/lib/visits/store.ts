@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 
 import type { SiteVisit, VisitKind, VisitorSummary } from "@/lib/visits/types";
 
@@ -154,8 +155,16 @@ async function toFile(store: VisitStore) {
 }
 
 export async function loadVisitStore(): Promise<VisitStore> {
+  const shared = await readDurableJson("visits");
+  if (shared.configured && shared.ok && shared.value) {
+    const store = normalizeStore(shared.value);
+    memory().store = store;
+    return store;
+  }
   const cached = memory().store;
-  if (cached) return cached;
+  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
+    return cached;
+  }
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { ...EMPTY, events: [] };
   memory().store = store;
   return store;
@@ -163,7 +172,9 @@ export async function loadVisitStore(): Promise<VisitStore> {
 
 async function saveVisitStore(store: VisitStore) {
   memory().store = store;
+  const wrote = await writeDurableJson("visits", store);
   await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+  if (wrote === false) throw new Error("Could not save visits.");
 }
 
 export async function recordVisit(input: {
