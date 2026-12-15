@@ -27,13 +27,11 @@ export function latestRsvpFor(
 ): RsvpRecord | null {
   const email = String(person.email ?? "").trim().toLowerCase();
   const name = String(person.name ?? "").trim().toLowerCase();
-  return (
-    mergeRsvpLists(rsvps, []).find((rsvp) => {
-      const rsvpEmail = String(rsvp.email ?? "").trim().toLowerCase();
-      const rsvpName = String(rsvp.name ?? "").trim().toLowerCase();
-      if (email && rsvpEmail && rsvpEmail === email) return true;
-      if (name && rsvpName === name && (!email || !rsvpEmail || rsvpEmail === email)) return true;
-      return false;
-    }) ?? null
-  );
+  const list = mergeRsvpLists(rsvps, []);
+  if (email) {
+    const byEmail = list.find((rsvp) => String(rsvp.email ?? "").trim().toLowerCase() === email);
+    if (byEmail) return byEmail;
+  }
+  if (!name) return null;
+  return list.find((rsvp) => String(rsvp.name ?? "").trim().toLowerCase() === name) ?? null;
 }

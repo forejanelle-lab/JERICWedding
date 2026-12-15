@@ -495,6 +495,7 @@ type HubContextValue = {
   addScore: (gameId: string, points: number) => void;
   savePredictions: (answers: Record<string, string>) => void;
   submitRsvp: (record: Omit<RsvpRecord, "id" | "submittedAt">) => Promise<boolean>;
+  reloadRsvps: () => Promise<void>;
   updateRsvp: (rsvp: RsvpRecord) => void;
   deleteRsvp: (id: string) => void;
   publishAnnouncement: (input: Omit<Announcement, "id" | "publishedAt">) => void;
@@ -705,31 +706,30 @@ export function HubProvider({
     state.announcements,
   ]);
 
+  const reloadRsvps = useCallback(async () => {
+    const epoch = guestListEpoch;
+    const remote = await fetchSharedRsvps();
+    if (!remote.length || epoch !== guestListEpoch) return;
+    setState((prev) => {
+      if (epoch !== guestListEpoch) return prev;
+      const rsvps = mergeRsvpLists(prev.rsvps, remote);
+      if (
+        rsvps.length === prev.rsvps.length &&
+        rsvps.every(
+          (rsvp, index) =>
+            rsvp.id === prev.rsvps[index]?.id && rsvp.submittedAt === prev.rsvps[index]?.submittedAt,
+        )
+      ) {
+        return prev;
+      }
+      return { ...prev, rsvps };
+    });
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
-    let cancelled = false;
-    const epoch = guestListEpoch;
-    void fetchSharedRsvps().then((remote) => {
-      if (cancelled || epoch !== guestListEpoch || !remote.length) return;
-      setState((prev) => {
-        if (epoch !== guestListEpoch) return prev;
-        const rsvps = mergeRsvpLists(prev.rsvps, remote);
-        if (
-          rsvps.length === prev.rsvps.length &&
-          rsvps.every(
-            (rsvp, index) =>
-              rsvp.id === prev.rsvps[index]?.id && rsvp.submittedAt === prev.rsvps[index]?.submittedAt,
-          )
-        ) {
-          return prev;
-        }
-        return { ...prev, rsvps };
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready]);
+    void reloadRsvps();
+  }, [ready, reloadRsvps]);
 
   useEffect(() => {
     if (!ready) return;
@@ -1774,8 +1774,14 @@ export function HubProvider({
             },
             ...prev.invites,
           ];
+      const identityName = `${prev.identity?.firstName ?? ""} ${prev.identity?.lastName ?? ""}`.trim().toLowerCase();
+      const samePerson = Boolean(identityName) && identityName === String(rsvp.name ?? "").trim().toLowerCase();
       return {
         ...prev,
+        identity:
+          prev.identity && samePerson && email
+            ? { ...prev.identity, email }
+            : prev.identity,
         invites,
         rsvps: mergeRsvpLists([rsvp, ...prev.rsvps], []),
         guests: prev.identity
@@ -2123,6 +2129,7 @@ export function HubProvider({
       addScore,
       savePredictions,
       submitRsvp,
+      reloadRsvps,
       updateRsvp,
       deleteRsvp,
       publishAnnouncement,
@@ -2192,6 +2199,7 @@ export function HubProvider({
       addScore,
       savePredictions,
       submitRsvp,
+      reloadRsvps,
       updateRsvp,
       deleteRsvp,
       publishAnnouncement,

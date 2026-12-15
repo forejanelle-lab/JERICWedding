@@ -16,11 +16,22 @@ import { requestRideDigestUnsubscribe } from "@/lib/rides/client";
 const STAY_AREAS = Object.keys(STAY_LABELS) as StayArea[];
 
 export default function DashboardPage() {
-  const { state, me, signOut, updateStay, updateMyAddress, updateMyContact } = useHub();
+  const { state, ready, me, signOut, updateStay, updateMyAddress, updateMyContact, reloadRsvps } = useHub();
   const { t, locale } = useI18n();
   const router = useRouter();
+  const [rsvpsChecked, setRsvpsChecked] = useState(false);
 
-  if (!state.identity || !me) {
+  useEffect(() => {
+    let cancelled = false;
+    void reloadRsvps().finally(() => {
+      if (!cancelled) setRsvpsChecked(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadRsvps]);
+
+  if (!state.identity) {
     return (
       <main className="pt-[calc(4.75rem+env(safe-area-inset-top))] md:pt-28">
         <SectionWrap>
@@ -39,32 +50,43 @@ export default function DashboardPage() {
     );
   }
 
+  const personName = `${state.identity.firstName} ${state.identity.lastName}`.trim();
   const myRsvp = latestRsvpFor(state.rsvps, {
     email: state.identity.email,
-    name: `${state.identity.firstName} ${state.identity.lastName}`.trim(),
+    name: personName,
   });
   const admin = canEditWebsite(state);
-  const listedEvents = ((myRsvp ? myRsvp.events : me.events) ?? []) as EventId[];
+  const listedEvents = (myRsvp?.attending ? myRsvp.events : []) as EventId[];
   const visibleEvents = listedEvents.filter((event) => {
     if (!canSeeEvent(state, event)) return false;
     if (!admin && isWeekendEventHidden(state, event)) return false;
     return true;
   });
-  const myRides = state.rides.filter((ride) => ride.authorId === me.id);
-  const myAsks = state.seatAsks.filter((ask) => ask.fromGuestId === me.id);
+  const myRides = me ? state.rides.filter((ride) => ride.authorId === me.id) : [];
+  const myAsks = me ? state.seatAsks.filter((ask) => ask.fromGuestId === me.id) : [];
   const saved = PLACES.filter((place) => (state.savedPlaces ?? []).includes(place.id));
-  const myPoints = me.points;
+  const myPoints = me?.points ?? 0;
+  const arrivalAirport = myRsvp?.airport || me?.arrivalAirport || "";
+  const arrivalDate = myRsvp?.arrivalDate || me?.arrivalDate || "";
+  const stay = myRsvp?.stay || me?.stay || null;
+  const rsvpStatus = myRsvp
+    ? myRsvp.attending
+      ? t("me.confirmed")
+      : t("me.regrets")
+    : ready && rsvpsChecked
+      ? t("me.notSubmitted")
+      : "…";
 
   return (
     <main className="pt-[calc(4.75rem+env(safe-area-inset-top))] md:pt-28">
       <SectionWrap className="bg-ivory">
-        <p className="text-center font-script text-2xl italic text-taupe">{t("me.hi", { name: me.firstName })}</p>
+        <p className="text-center font-script text-2xl italic text-taupe">{t("me.hi", { name: state.identity.firstName })}</p>
         <h1 className="mt-2 text-center font-serif text-4xl font-light tracking-[0.1em] uppercase">{t("me.yourWeekend")}</h1>
       </SectionWrap>
 
       <SectionWrap className="bg-cream">
         <AddressEditor
-          savedAddress={me.address || matchingInvite(state.invites, state.identity)?.address || ""}
+          savedAddress={me?.address || matchingInvite(state.invites, state.identity)?.address || ""}
           onSave={updateMyAddress}
         />
         <ContactEditor
@@ -78,7 +100,10 @@ export default function DashboardPage() {
         <div className="mx-auto mt-4 grid max-w-4xl gap-4 md:grid-cols-2">
           <article className="soft-card p-6">
             <p className="label-caps">{t("me.rsvp")}</p>
-            <p className="mt-3 font-serif text-2xl">{myRsvp ? (myRsvp.attending ? t("me.confirmed") : t("me.regrets")) : t("me.notSubmitted")}</p>
+            <p className="mt-3 font-serif text-2xl">{rsvpStatus}</p>
+            {myRsvp?.attending && myRsvp.partyAttending?.length ? (
+              <p className="mt-2 font-sans text-sm text-charcoal/70">{myRsvp.partyAttending.join(", ")}</p>
+            ) : null}
             <ul className="mt-4 space-y-1 font-sans text-sm text-charcoal/70">
               {visibleEvents.map((event) => (
                 <li key={event}>✓ {t(`event.${event}`)}</li>
@@ -92,13 +117,13 @@ export default function DashboardPage() {
           <article className="soft-card p-6">
             <p className="label-caps">{t("me.travel")}</p>
             <p className="mt-3 font-sans text-sm text-charcoal/70">
-              {me.arrivalAirport ? t("me.flyingInto", { airport: me.arrivalAirport }) : t("me.airportNot")}
+              {arrivalAirport ? t("me.flyingInto", { airport: arrivalAirport }) : t("me.airportNot")}
             </p>
             <p className="mt-1 font-sans text-sm text-charcoal/70">
-              {me.arrivalDate ? t("me.arriving", { date: formatDate(me.arrivalDate, locale) }) : ""}
+              {arrivalDate ? t("me.arriving", { date: formatDate(arrivalDate, locale) }) : ""}
             </p>
             <p className="mt-1 font-sans text-sm text-charcoal/70">
-              {t("me.stayingIn", { place: me.stay ? t(`stay.${me.stay}`) : t("me.areaTbd") })}
+              {t("me.stayingIn", { place: stay ? t(`stay.${stay}`) : t("me.areaTbd") })}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               {STAY_AREAS.map((area) => (
@@ -107,7 +132,7 @@ export default function DashboardPage() {
                   type="button"
                   onClick={() => updateStay(area)}
                   className={`rounded-full border px-3 py-1.5 font-sans text-[0.55rem] uppercase tracking-[0.14em] ${
-                    me.stay === area ? "border-forest bg-forest text-ivory" : "border-taupe/20"
+                    stay === area ? "border-forest bg-forest text-ivory" : "border-taupe/20"
                   }`}
                 >
                   {t(`stay.${area}`)}
@@ -153,7 +178,7 @@ export default function DashboardPage() {
           <article className="soft-card p-6">
             <p className="label-caps">{t("me.gameScore")}</p>
             <p className="mt-3 font-serif text-4xl">{myPoints.toLocaleString()}</p>
-            <p className="mt-2 font-sans text-sm text-taupe">{t("me.signedIn", { name: guestName(me) })}</p>
+            <p className="mt-2 font-sans text-sm text-taupe">{t("me.signedIn", { name: me ? guestName(me) : personName })}</p>
             <Link href="/leaderboard" className="mt-4 inline-block font-sans text-[0.65rem] uppercase tracking-[0.18em] text-olive">
               {t("me.leaderboard")}
             </Link>

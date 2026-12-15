@@ -17,7 +17,7 @@ import type { SiteVisit, VisitorSummary } from "@/lib/visits/types";
 type Tab = "invites" | "visits" | "rsvps" | "access" | "rides" | "games" | "songs" | "photos";
 
 export default function AdminPage() {
-  const { state, loginAdmin, signOut, moderateSong, moderatePhoto } = useHub();
+  const { state, loginAdmin, signOut, moderateSong, moderatePhoto, reloadRsvps } = useHub();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("invites");
@@ -25,6 +25,11 @@ export default function AdminPage() {
   useEffect(() => {
     if (state.adminAuthed) void setAdminCookie();
   }, [state.adminAuthed]);
+
+  useEffect(() => {
+    if (!state.adminAuthed || tab !== "rsvps") return;
+    void reloadRsvps();
+  }, [state.adminAuthed, tab, reloadRsvps]);
 
   if (!state.adminAuthed) {
     return (
