@@ -156,7 +156,6 @@ export const en: Record<string, string> = {
   "rsvp.needEmail": "Add your email so we can send a confirmation.",
   "rsvp.saveError": "We couldn't save your RSVP. Please try again.",
   "rsvp.backHome": "Back home",
-  "rsvp.latest": "Your latest reply",
   "rsvp.seeYou": "We'll see you in Campania",
   "rsvp.missYou": "We'll miss you",
   "rsvp.thanksKnow": "Thank you for letting us know.",
