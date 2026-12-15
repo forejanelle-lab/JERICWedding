@@ -1,3 +1,4 @@
+import { sendBrevoHtmlEmail } from "@/lib/brevo/rsvp";
 import { formatDate, formatTime } from "@/lib/hub/utils";
 import { unsubscribeUrl } from "@/lib/rides/token";
 import { loadDigestStore, markPostsSent, pendingDigestPosts, type DigestPost } from "@/lib/rides/store";
@@ -69,6 +70,15 @@ async function sendResend(to: string, subject: string, html: string) {
   return { ok: true, skipped: false };
 }
 
+async function deliver(to: string, subject: string, html: string) {
+  if (process.env.RESEND_API_KEY) {
+    await sendResend(to, subject, html);
+    return;
+  }
+  const result = await sendBrevoHtmlEmail({ to, subject, htmlContent: html, tag: "ride-digest" });
+  if (!result.sent) throw new Error(result.error || "Ride email failed");
+}
+
 export async function sendWeeklyRideDigest() {
   const store = await loadDigestStore();
   const posts = pendingDigestPosts(store);
@@ -90,7 +100,7 @@ export async function sendWeeklyRideDigest() {
     return { sent: 0, skipped: true, reason: "no-recipients" as const, offers: offers.length, requests: requests.length, recipients: 0 };
   }
 
-  if (!process.env.RESEND_API_KEY) {
+  if (!process.env.RESEND_API_KEY && !process.env.BREVO_API_KEY) {
     return {
       sent: 0,
       skipped: true,
@@ -109,7 +119,7 @@ export async function sendWeeklyRideDigest() {
   const subject = `Ride board this week — ${parts.join(", ")} · Janelle & Eric`;
 
   for (const email of recipients) {
-    await sendResend(email, subject, buildHtml(offers, requests, email));
+    await deliver(email, subject, buildHtml(offers, requests, email));
     sent += 1;
   }
 

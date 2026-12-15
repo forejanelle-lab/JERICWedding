@@ -1298,7 +1298,7 @@ function SendRideDigestButton() {
                     : why === "no-recipients"
                       ? "No guest emails to send to."
                       : why === "no-mailer"
-                        ? "Add RESEND_API_KEY on Vercel to send mail."
+                        ? "Mail is not set up on the live site."
                         : "Nothing to send.",
                 );
               } else setNote(`Sent to ${result.result?.recipients ?? 0} addresses.`);

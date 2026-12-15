@@ -55,6 +55,13 @@ function substituteContactFields(html: string, fields: { FIRSTNAME: string; LAST
   });
 }
 
+function mailError(text: string, fallback: string) {
+  if (/unrecognised IP|unrecognized IP|authorised_ips|authorized_ips/i.test(text)) {
+    return "Brevo is blocking the site because its address changes. In Brevo, open Security, then Authorized IPs, and deactivate blocking for API keys.";
+  }
+  return text || fallback;
+}
+
 async function brevoFetch(path: string, init?: RequestInit) {
   const key = apiKey();
   const response = await fetch(`${BREVO_API}${path}`, {
@@ -150,24 +157,40 @@ async function upsertRsvpContact(input: RsvpBrevoInput & { firstName: string; la
 
   return {
     synced: false as const,
-    error: created.text || updated.text || "Brevo contact sync failed",
+    error: mailError(created.text || updated.text, "Brevo contact sync failed"),
+  };
+}
+
+function fallbackConfirmation(input: { attending: boolean; firstName: string }) {
+  const hello = input.firstName ? `Hi ${escapeHtml(input.firstName)},` : "Hi,";
+  const line = input.attending
+    ? "We have you down as coming. We cannot wait to celebrate with you in Italy."
+    : "We have you down as unable to attend. Thank you for letting us know.";
+  return {
+    subject: input.attending ? "You're on the list · Janelle & Eric" : "We received your RSVP · Janelle & Eric",
+    htmlContent: `<!doctype html>
+<html><body style="margin:0;background:#F9F7F2;font-family:Georgia,serif">
+  <div style="max-width:560px;margin:0 auto;padding:32px 24px;color:#242424">
+    <p style="letter-spacing:0.2em;text-transform:uppercase;font-size:11px;color:#77736C;font-family:Helvetica,Arial,sans-serif">Janelle &amp; Eric</p>
+    <p style="font-size:16px;line-height:1.5;margin:16px 0 12px">${hello}</p>
+    <p style="font-size:16px;line-height:1.5;margin:0">${line}</p>
+  </div>
+</body></html>`,
   };
 }
 
 async function sendRsvpConfirmation(input: RsvpBrevoInput & { firstName: string; lastName: string; email: string }) {
-  const campaignName = input.attending ? YES_CAMPAIGN : NO_CAMPAIGN;
-  const campaign = await resolveCampaign(campaignName);
-  if (!campaign?.htmlContent || !campaign.subject) {
-    return { sent: false as const, error: `Brevo campaign "${campaignName}" was not found.` };
-  }
-
-  const htmlContent = substituteContactFields(campaign.htmlContent, {
-    FIRSTNAME: input.firstName,
-    LASTNAME: input.lastName,
-    EMAIL: input.email,
-  });
-  const senderEmail = campaign.sender?.email?.trim() || SENDER_FALLBACK.email;
-  const senderName = campaign.sender?.name?.trim() || SENDER_FALLBACK.name;
+  const campaign = await resolveCampaign(input.attending ? YES_CAMPAIGN : NO_CAMPAIGN);
+  const fallback = !campaign?.htmlContent || !campaign.subject ? fallbackConfirmation(input) : null;
+  const htmlContent = fallback
+    ? fallback.htmlContent
+    : substituteContactFields(campaign?.htmlContent ?? "", {
+        FIRSTNAME: input.firstName,
+        LASTNAME: input.lastName,
+        EMAIL: input.email,
+      });
+  const senderEmail = campaign?.sender?.email?.trim() || SENDER_FALLBACK.email;
+  const senderName = campaign?.sender?.name?.trim() || SENDER_FALLBACK.name;
   const displayName = [input.firstName, input.lastName].filter(Boolean).join(" ");
 
   const sent = await brevoFetch("/smtp/email", {
@@ -175,18 +198,18 @@ async function sendRsvpConfirmation(input: RsvpBrevoInput & { firstName: string;
     body: JSON.stringify({
       sender: { name: senderName, email: senderEmail },
       to: [{ email: input.email, ...(displayName ? { name: displayName } : {}) }],
-      subject: campaign.subject,
+      subject: fallback?.subject || campaign?.subject,
       htmlContent,
-      ...(campaign.replyTo ? { replyTo: { email: campaign.replyTo } } : {}),
+      ...(campaign?.replyTo ? { replyTo: { email: campaign.replyTo } } : {}),
       tags: [input.attending ? "rsvp-yes-confirmation" : "rsvp-no-confirmation"],
     }),
   });
 
   if (sent.ok) return { sent: true as const };
-  return { sent: false as const, error: sent.text || "Brevo confirmation email failed" };
+  return { sent: false as const, error: mailError(sent.text, "Brevo confirmation email failed") };
 }
 
-export async function sendAdminHtmlEmail(input: { subject: string; htmlContent: string; tag: string }) {
+export async function sendBrevoHtmlEmail(input: { to: string; subject: string; htmlContent: string; tag: string }) {
   if (!apiKey()) {
     return { sent: false as const, error: "BREVO_API_KEY is not configured" };
   }
@@ -194,14 +217,23 @@ export async function sendAdminHtmlEmail(input: { subject: string; htmlContent: 
     method: "POST",
     body: JSON.stringify({
       sender: SENDER_FALLBACK,
-      to: [{ email: RSVP_NOTIFY_EMAIL }],
+      to: [{ email: input.to }],
       subject: input.subject,
       htmlContent: input.htmlContent,
       tags: [input.tag],
     }),
   });
   if (sent.ok) return { sent: true as const };
-  return { sent: false as const, error: sent.text || "Brevo admin email failed" };
+  return { sent: false as const, error: mailError(sent.text, "Brevo email failed") };
+}
+
+export async function sendAdminHtmlEmail(input: { subject: string; htmlContent: string; tag: string }) {
+  return sendBrevoHtmlEmail({
+    to: RSVP_NOTIFY_EMAIL,
+    subject: input.subject,
+    htmlContent: input.htmlContent,
+    tag: input.tag,
+  });
 }
 
 async function sendRsvpNotify(input: {
@@ -231,7 +263,7 @@ async function sendRsvpNotify(input: {
   });
 
   if (sent.ok) return { sent: true as const };
-  return { sent: false as const, error: sent.text || "Brevo RSVP notify email failed" };
+  return { sent: false as const, error: mailError(sent.text, "Brevo RSVP notify email failed") };
 }
 
 export async function syncRsvpToBrevo(input: RsvpBrevoInput) {
