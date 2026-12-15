@@ -63,7 +63,7 @@ export const es: Record<string, string> = {
   "gate.manual": "Escribir a mano",
   "gate.placeholder.passcode": "De tu invitación",
   "gate.placeholder.name": "Empieza a escribir tu nombre",
-  "gate.placeholder.email": "El de tu invitación",
+  "gate.placeholder.email": "",
   "gate.error.passcode": "Ese código no se reconoce. Revisa tu invitación.",
   "gate.error.name": "Por favor escribe tu nombre.",
   "gate.error.email": "Escribe un correo válido, o déjalo en blanco.",

@@ -62,7 +62,7 @@ export const en: Record<string, string> = {
   "gate.manual": "Enter manually",
   "gate.placeholder.passcode": "From your invite",
   "gate.placeholder.name": "Start typing your name",
-  "gate.placeholder.email": "The one on your invitation",
+  "gate.placeholder.email": "",
   "gate.error.passcode": "That passcode isn't recognized. Check your invite.",
   "gate.error.name": "Please enter your name.",
   "gate.error.email": "Please enter a valid email, or leave it blank.",
