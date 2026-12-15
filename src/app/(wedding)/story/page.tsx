@@ -9,6 +9,8 @@ import { OUR_STORY } from "@/lib/hub/content";
 import { useHub } from "@/lib/hub/store";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 
+const STORY_VIDEO = "https://player.vimeo.com/video/1120402060?title=0&byline=0&portrait=0";
+
 const PHOTOS = [
   { src: "/images/couple-hero.jpg", caption: "Together" },
   { src: "/images/couple-proposal.jpg", caption: "The yes" },
@@ -80,6 +82,19 @@ export default function StoryPage() {
             ))}
           </div>
         </div>
+
+        <figure className="mt-8 overflow-hidden rounded-xl bg-[#2D3B2D]">
+          <div className="relative aspect-video w-full">
+            <iframe
+              src={STORY_VIDEO}
+              title="Proposal video"
+              className="absolute inset-0 h-full w-full"
+              allow="autoplay; fullscreen; picture-in-picture; clipboard-write; encrypted-media; web-share"
+              referrerPolicy="strict-origin-when-cross-origin"
+              allowFullScreen
+            />
+          </div>
+        </figure>
       </div>
 
       <Lightbox
