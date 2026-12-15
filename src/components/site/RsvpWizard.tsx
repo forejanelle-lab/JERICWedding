@@ -6,6 +6,7 @@ import { EVENT_LABELS, STAY_LABELS } from "@/lib/hub/content";
 import { DEFAULT_GUEST_TAGS, EVENT_ACCESS, EVENT_ID_TAG, hasTagAccess, inviteTags, isWeekendEventHidden } from "@/lib/hub/access";
 import { PageHeader, SectionWrap } from "@/components/site/PageHeader";
 import { householdNames, lookupInvites, useHub } from "@/lib/hub/store";
+import { latestRsvpFor } from "@/lib/rsvp/merge";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import type { EventId, InviteRecord, StayArea } from "@/lib/hub/types";
 import { formatDate, formatTime } from "@/lib/hub/utils";
@@ -90,6 +91,8 @@ export function RsvpWizard({ initialName = "" }: { initialName?: string }) {
   const currentKey = stepKeys[step] ?? "confirm";
   const unmatchedName = namePartsFromQuery(query);
   const canContinueWithoutMatch = unmatchedName.length > 0;
+  const savedName = [state.identity?.firstName, state.identity?.lastName].filter(Boolean).join(" ").trim() || initialName;
+  const savedRsvp = latestRsvpFor(state.rsvps, { email: state.identity?.email, name: savedName });
 
   function eventLabel(event: EventId) {
     return t(`event.${event}`);
@@ -237,6 +240,18 @@ export function RsvpWizard({ initialName = "" }: { initialName?: string }) {
         <div className="mx-auto mt-10 max-w-md">
           {step === 0 ? (
             <div>
+              {savedRsvp ? (
+                <div className="mb-8 rounded-2xl border border-taupe/20 bg-cream/50 px-5 py-5">
+                  <p className="label-caps">{t("rsvp.latest")}</p>
+                  <p className="mt-2 font-serif text-2xl">{savedRsvp.attending ? t("rsvp.seeYou") : t("rsvp.missYou")}</p>
+                  <p className="mt-2 font-sans text-sm text-charcoal/70">
+                    {savedRsvp.name}
+                    {savedRsvp.attending && savedRsvp.partyAttending?.length
+                      ? ` · ${savedRsvp.partyAttending.join(", ")}`
+                      : ""}
+                  </p>
+                </div>
+              ) : null}
               <label className="block">
                 <span className="label-caps">{t("rsvp.yourName")}</span>
                 <input

@@ -10,14 +10,14 @@ import { householdNames, useHub } from "@/lib/hub/store";
 import { parseInviteCsv, formatDate, formatTime, relativeTime } from "@/lib/hub/utils";
 import { sendRideDigestNow } from "@/lib/rides/actions";
 import { sendRsvpListNow } from "@/lib/rsvp/actions";
+import { mergeRsvpLists } from "@/lib/rsvp/merge";
 import type { EventId, InviteRecord, RsvpRecord, StayArea } from "@/lib/hub/types";
 import type { SiteVisit, VisitorSummary } from "@/lib/visits/types";
 
 type Tab = "invites" | "visits" | "rsvps" | "access" | "rides" | "games" | "songs" | "photos";
 
 export default function AdminPage() {
-  const hub = useHub();
-  const { state, loginAdmin, signOut } = hub;
+  const { state, loginAdmin, signOut, moderateSong, moderatePhoto } = useHub();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("invites");
@@ -58,7 +58,6 @@ export default function AdminPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="btn-secondary !min-h-11 !px-4 !py-2" onClick={hub.resetHub}>Clear guests</button>
           <button type="button" className="btn-secondary !min-h-11 !px-4 !py-2" onClick={() => void signOut()}>Sign out</button>
         </div>
       </div>
@@ -133,7 +132,7 @@ export default function AdminPage() {
             {state.songs.map((song) => (
               <div key={song.id} className="soft-card flex items-center justify-between p-4">
                 <p>{song.title} — {song.artist} · ▲{song.ups?.length ?? 0} ▼{song.downs?.length ?? 0}</p>
-                <button type="button" className="btn-secondary !px-3 !py-2" onClick={() => hub.moderateSong(song.id, false)}>
+                <button type="button" className="btn-secondary !px-3 !py-2" onClick={() => moderateSong(song.id, false)}>
                   Remove
                 </button>
               </div>
@@ -151,8 +150,8 @@ export default function AdminPage() {
               <div key={photo.id} className="soft-card flex flex-wrap items-center justify-between gap-3 p-4">
                 <p className="font-sans text-sm">{photo.caption || "Untitled"} · {state.photoFolders.find((folder) => folder.id === photo.album)?.label ?? photo.album}</p>
                 <div className="flex gap-2">
-                  <button type="button" className="btn-primary !px-3 !py-2" onClick={() => hub.moderatePhoto(photo.id, true)}>Approve</button>
-                  <button type="button" className="btn-secondary !px-3 !py-2" onClick={() => hub.moderatePhoto(photo.id, false)}>Reject</button>
+                  <button type="button" className="btn-primary !px-3 !py-2" onClick={() => moderatePhoto(photo.id, true)}>Approve</button>
+                  <button type="button" className="btn-secondary !px-3 !py-2" onClick={() => moderatePhoto(photo.id, false)}>Reject</button>
                 </div>
               </div>
             ))}
@@ -215,8 +214,9 @@ function RsvpBoard({ rsvps }: { rsvps: RsvpRecord[] }) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<RsvpRecord | null>(null);
-  const yes = rsvps.filter((rsvp) => rsvp.attending);
-  const no = rsvps.filter((rsvp) => !rsvp.attending);
+  const listed = mergeRsvpLists(rsvps, []);
+  const yes = listed.filter((rsvp) => rsvp.attending);
+  const no = listed.filter((rsvp) => !rsvp.attending);
   const yesPeople = yes.reduce((sum, rsvp) => sum + partySize(rsvp), 0);
   const eventIds = Object.keys(EVENT_LABELS) as EventId[];
 
@@ -298,7 +298,7 @@ function RsvpBoard({ rsvps }: { rsvps: RsvpRecord[] }) {
         <RsvpEditor initial={blankRsvp()} onSave={save} onCancel={() => setAdding(false)} />
       ) : null}
 
-      {rsvps.length === 0 && !adding ? <p className="font-sans text-sm text-taupe">No RSVPs yet.</p> : (
+      {listed.length === 0 && !adding ? <p className="font-sans text-sm text-taupe">No RSVPs yet.</p> : (
         <div className="grid gap-6 lg:grid-cols-2">
           <RsvpColumn
             title="Yes"

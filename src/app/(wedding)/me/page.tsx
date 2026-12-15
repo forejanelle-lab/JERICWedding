@@ -7,6 +7,7 @@ import { PageHeader, SectionWrap } from "@/components/site/PageHeader";
 import { canEditWebsite, canSeeEvent, isWeekendEventHidden } from "@/lib/hub/access";
 import { PLACES, STAY_LABELS } from "@/lib/hub/content";
 import { guestName, useHub } from "@/lib/hub/store";
+import { latestRsvpFor } from "@/lib/rsvp/merge";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 import type { EventId, StayArea } from "@/lib/hub/types";
 import { formatDate, formatTime } from "@/lib/hub/utils";
@@ -38,7 +39,10 @@ export default function DashboardPage() {
     );
   }
 
-  const myRsvp = state.rsvps.find((item) => item.email === state.identity?.email);
+  const myRsvp = latestRsvpFor(state.rsvps, {
+    email: state.identity.email,
+    name: `${state.identity.firstName} ${state.identity.lastName}`.trim(),
+  });
   const admin = canEditWebsite(state);
   const listedEvents = ((myRsvp ? myRsvp.events : me.events) ?? []) as EventId[];
   const visibleEvents = listedEvents.filter((event) => {

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { WeddingCountdown } from "@/components/home/WeddingCountdown";
 import { EditImage } from "@/components/site/EditImage";
 import { EditText } from "@/components/site/EditText";
 import { EventPopup } from "@/components/site/EventPopup";
@@ -82,6 +83,7 @@ export function HomePage({ guestFirstName = "" }: { guestFirstName?: string }) {
             <EditText id="home.dates" as="p" className="mt-2 max-w-[16rem] font-sans text-[0.72rem] uppercase leading-relaxed tracking-[0.12em] text-[#77736C] md:max-w-none md:text-[0.62rem] md:tracking-[0.2em]">
               September 4–6, 2027 · Campania, Italy
             </EditText>
+            <WeddingCountdown />
           </div>
           <div className="md:text-right">
             <EditText id="home.welcome" as="p" className="font-serif text-xl font-light leading-snug text-[#242424] md:text-2xl">

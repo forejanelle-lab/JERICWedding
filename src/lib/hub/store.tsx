@@ -1715,7 +1715,7 @@ export function HubProvider({
   }, []);
 
   const submitRsvp = useCallback(async (record: Omit<RsvpRecord, "id" | "submittedAt">) => {
-    const email = String(record.email ?? "").trim() || String(state.identity?.email ?? "").trim();
+    const email = (String(record.email ?? "").trim() || String(state.identity?.email ?? "").trim()).toLowerCase();
     const nameParts = String(record.name ?? "").trim().split(/\s+/).filter(Boolean);
     const firstName = nameParts[0] || state.identity?.firstName || "";
     const lastName = nameParts.slice(1).join(" ") || state.identity?.lastName || "";

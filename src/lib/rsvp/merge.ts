@@ -6,15 +6,34 @@ export function rsvpIdentityKey(rsvp: Pick<RsvpRecord, "email" | "name" | "invit
   return `name:${String(rsvp.name ?? "").trim().toLowerCase()}|${String(rsvp.inviteId ?? "").trim().toLowerCase()}`;
 }
 
+function newerRsvp(current: RsvpRecord, incoming: RsvpRecord) {
+  return String(incoming.submittedAt ?? "") >= String(current.submittedAt ?? "");
+}
+
 export function mergeRsvpLists(local: RsvpRecord[], remote: RsvpRecord[]) {
-  const byId = new Map<string, RsvpRecord>();
-  const seen = new Set<string>();
-  for (const rsvp of [...remote, ...local]) {
-    if (!rsvp?.id || !rsvp.name?.trim()) continue;
+  const byKey = new Map<string, RsvpRecord>();
+  for (const rsvp of [...local, ...remote]) {
+    if (!rsvp?.id || !String(rsvp.name ?? "").trim()) continue;
     const key = rsvpIdentityKey(rsvp);
-    if (byId.has(rsvp.id) || seen.has(key)) continue;
-    byId.set(rsvp.id, rsvp);
-    seen.add(key);
+    const current = byKey.get(key);
+    if (!current || newerRsvp(current, rsvp)) byKey.set(key, rsvp);
   }
-  return [...byId.values()].sort((a, b) => String(b.submittedAt ?? "").localeCompare(String(a.submittedAt ?? "")));
+  return [...byKey.values()].sort((a, b) => String(b.submittedAt ?? "").localeCompare(String(a.submittedAt ?? "")));
+}
+
+export function latestRsvpFor(
+  rsvps: RsvpRecord[],
+  person: { email?: string; name?: string },
+): RsvpRecord | null {
+  const email = String(person.email ?? "").trim().toLowerCase();
+  const name = String(person.name ?? "").trim().toLowerCase();
+  return (
+    mergeRsvpLists(rsvps, []).find((rsvp) => {
+      const rsvpEmail = String(rsvp.email ?? "").trim().toLowerCase();
+      const rsvpName = String(rsvp.name ?? "").trim().toLowerCase();
+      if (email && rsvpEmail && rsvpEmail === email) return true;
+      if (name && rsvpName === name && (!email || !rsvpEmail || rsvpEmail === email)) return true;
+      return false;
+    }) ?? null
+  );
 }

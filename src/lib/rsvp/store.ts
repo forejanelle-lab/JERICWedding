@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
+import { BlobNotFoundError, BlobPreconditionFailedError, get, put } from "@vercel/blob";
 import { readDurableJson, writeDurableJson } from "@/lib/durable/json";
 import type { EventId, RsvpRecord, StayArea } from "@/lib/hub/types";
 import { rsvpIdentityKey } from "@/lib/rsvp/merge";
@@ -169,20 +170,115 @@ async function toFile(store: RsvpStore) {
   }
 }
 
+const RSVP_BLOB = "jeric/rsvps.json";
+const RSVP_CONFLICT = "rsvp-conflict";
+
+type RsvpSnapshot = { store: RsvpStore; etag: string | null; missing: boolean };
+
+function blobMissing(error: unknown) {
+  if (error instanceof BlobNotFoundError) return true;
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  return message.includes("not found") || message.includes("404");
+}
+
 export async function loadRsvpStore(): Promise<RsvpStore> {
   const shared = await readDurableJson("rsvps");
+  if (shared.configured && !shared.ok) {
+    throw new Error("Could not read RSVPs.");
+  }
   if (shared.configured && shared.ok && shared.value) {
     const store = normalizeStore(shared.value);
     memory().store = store;
     return store;
   }
-  const cached = memory().store;
-  if ((shared.configured && !shared.ok && cached) || (!shared.configured && cached)) {
-    return cached;
+  if (shared.configured && shared.ok) {
+    const empty = { rsvps: [] as RsvpRecord[] };
+    memory().store = empty;
+    return empty;
   }
+  const cached = memory().store;
+  if (cached) return cached;
   const store = (await fromKv()) ?? (await fromSupabase()) ?? (await fromFile()) ?? { ...EMPTY, rsvps: [] };
   memory().store = store;
   return store;
+}
+
+async function readRsvpSnapshot(): Promise<RsvpSnapshot> {
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    return { store: await loadRsvpStore(), etag: null, missing: false };
+  }
+  try {
+    const result = await get(RSVP_BLOB, { access: "private", useCache: false });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      return { store: { rsvps: [] }, etag: null, missing: true };
+    }
+    const text = await new Response(result.stream).text();
+    const store = text ? normalizeStore(JSON.parse(text)) : { rsvps: [] };
+    memory().store = store;
+    return { store, etag: result.blob.etag, missing: false };
+  } catch (error) {
+    if (blobMissing(error)) return { store: { rsvps: [] }, etag: null, missing: true };
+    throw new Error("Could not read RSVPs.");
+  }
+}
+
+async function writeRsvpSnapshot(store: RsvpStore, snapshot: RsvpSnapshot) {
+  memory().store = store;
+  if (!process.env.BLOB_READ_WRITE_TOKEN) {
+    await saveRsvpStore(store);
+    return;
+  }
+  try {
+    await put(RSVP_BLOB, JSON.stringify(store), {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: !snapshot.missing,
+      contentType: "application/json",
+      cacheControlMaxAge: 60,
+      ...(snapshot.etag ? { ifMatch: snapshot.etag } : {}),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (
+      error instanceof BlobPreconditionFailedError ||
+      message.includes("precondition") ||
+      message.includes("if-match") ||
+      message.includes("etag")
+    ) {
+      throw new Error(RSVP_CONFLICT);
+    }
+    if (snapshot.missing && (message.includes("exist") || message.includes("overwrite"))) {
+      throw new Error(RSVP_CONFLICT);
+    }
+    throw new Error("Could not save RSVPs.");
+  }
+  await Promise.all([toKv(store), toSupabase(store), toFile(store)]);
+}
+
+function keepsOtherRsvps(before: RsvpRecord[], after: RsvpRecord[], skip: (item: RsvpRecord) => boolean) {
+  return before.every((item) => {
+    if (skip(item)) return true;
+    const key = rsvpKey(item);
+    return after.some((saved) => saved.id === item.id || rsvpKey(saved) === key);
+  });
+}
+
+async function commitRsvpChange(change: (store: RsvpStore) => RsvpStore | null) {
+  let last: unknown;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const snapshot = await readRsvpSnapshot();
+    const next = change(snapshot.store);
+    if (!next) return snapshot.store;
+    try {
+      await writeRsvpSnapshot(next, snapshot);
+      return next;
+    } catch (error) {
+      last = error;
+      if (error instanceof Error && error.message === RSVP_CONFLICT) continue;
+      throw error;
+    }
+  }
+  throw last instanceof Error ? last : new Error("Could not save RSVPs.");
 }
 
 async function saveRsvpStore(store: RsvpStore) {
@@ -200,41 +296,44 @@ export async function upsertRsvp(input: Partial<RsvpRecord>) {
   });
   if (!nextRsvp) return loadRsvpStore();
 
-  const store = await loadRsvpStore();
-  const key = rsvpKey(nextRsvp);
-  const rsvps = [nextRsvp, ...store.rsvps.filter((item) => rsvpKey(item) !== key && item.id !== nextRsvp.id)].slice(
-    0,
-    MAX_RSVPS,
-  );
-  const next = { rsvps };
-  await saveRsvpStore(next);
-  return next;
+  return commitRsvpChange((store) => {
+    const key = rsvpKey(nextRsvp);
+    const rsvps = [nextRsvp, ...store.rsvps.filter((item) => rsvpKey(item) !== key && item.id !== nextRsvp.id)].slice(
+      0,
+      MAX_RSVPS,
+    );
+    if (!keepsOtherRsvps(store.rsvps, rsvps, (item) => rsvpKey(item) === key || item.id === nextRsvp.id)) {
+      throw new Error("Could not save RSVPs.");
+    }
+    return { rsvps };
+  });
 }
 
 export async function updateRsvpContact(input: { email?: string; name?: string; nextEmail: string }) {
-  const store = await loadRsvpStore();
   const oldEmail = String(input.email ?? "").trim().toLowerCase();
   const name = String(input.name ?? "").trim().toLowerCase();
   const nextEmail = String(input.nextEmail ?? "").trim().toLowerCase();
-  let changed = false;
-  const rsvps = store.rsvps.map((rsvp) => {
-    const sameEmail = Boolean(oldEmail) && rsvp.email === oldEmail;
-    const sameName = Boolean(name) && rsvp.name.trim().toLowerCase() === name;
-    if ((!sameEmail && !sameName) || rsvp.email === nextEmail) return rsvp;
-    changed = true;
-    return { ...rsvp, email: nextEmail };
+  return commitRsvpChange((store) => {
+    let changed = false;
+    const rsvps = store.rsvps.map((rsvp) => {
+      const sameEmail = Boolean(oldEmail) && rsvp.email === oldEmail;
+      const sameName = Boolean(name) && rsvp.name.trim().toLowerCase() === name;
+      if ((!sameEmail && !sameName) || rsvp.email === nextEmail) return rsvp;
+      changed = true;
+      return { ...rsvp, email: nextEmail };
+    });
+    if (!changed) return null;
+    if (!keepsOtherRsvps(store.rsvps, rsvps, () => false)) throw new Error("Could not save RSVPs.");
+    return { rsvps };
   });
-  if (!changed) return store;
-  const next = { rsvps };
-  await saveRsvpStore(next);
-  return next;
 }
 
 export async function removeRsvp(id: string) {
-  const store = await loadRsvpStore();
-  const next = { rsvps: store.rsvps.filter((item) => item.id !== id) };
-  await saveRsvpStore(next);
-  return next;
+  return commitRsvpChange((store) => {
+    const rsvps = store.rsvps.filter((item) => item.id !== id);
+    if (!keepsOtherRsvps(store.rsvps, rsvps, (item) => item.id === id)) throw new Error("Could not save RSVPs.");
+    return { rsvps };
+  });
 }
 
 export async function resetRsvpStore() {
