@@ -20,14 +20,19 @@ export async function POST(request: Request) {
     skipEmail?: boolean;
   };
 
+  const sessionName = [session?.firstName, session?.lastName].filter(Boolean).join(" ").trim();
   const name =
     body.name?.trim() ||
     [body.firstName, body.lastName].filter(Boolean).join(" ").trim() ||
-    [session?.firstName, session?.lastName].filter(Boolean).join(" ").trim();
-  const email = body.email?.trim() || session?.email?.trim() || "";
-  const firstName = body.firstName?.trim() || session?.firstName?.trim() || name.split(/\s+/)[0] || "";
+    sessionName;
+  const sameSessionPerson =
+    Boolean(name) && name.trim().toLowerCase().replace(/\s+/g, " ") === sessionName.trim().toLowerCase().replace(/\s+/g, " ");
+  const email = body.email?.trim() || (sameSessionPerson ? session?.email?.trim() || "" : "");
+  const firstName = body.firstName?.trim() || (sameSessionPerson ? session?.firstName?.trim() || "" : "") || name.split(/\s+/)[0] || "";
   const lastName =
-    body.lastName?.trim() || session?.lastName?.trim() || name.split(/\s+/).slice(1).join(" ");
+    body.lastName?.trim() ||
+    (sameSessionPerson ? session?.lastName?.trim() || "" : "") ||
+    name.split(/\s+/).slice(1).join(" ");
 
   if (!name) {
     return NextResponse.json({ error: "A name is required." }, { status: 400 });

@@ -1,9 +1,15 @@
 import type { RsvpRecord } from "@/lib/hub/types";
 
+export function personNameKey(name: string) {
+  return String(name ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+}
+
 export function rsvpIdentityKey(rsvp: Pick<RsvpRecord, "email" | "name" | "inviteId">) {
+  const name = personNameKey(rsvp.name);
+  if (name) return `name:${name}`;
   const email = String(rsvp.email ?? "").trim().toLowerCase();
   if (email) return `email:${email}`;
-  return `name:${String(rsvp.name ?? "").trim().toLowerCase()}|${String(rsvp.inviteId ?? "").trim().toLowerCase()}`;
+  return `invite:${String(rsvp.inviteId ?? "").trim().toLowerCase()}`;
 }
 
 function newerRsvp(current: RsvpRecord, incoming: RsvpRecord) {
@@ -25,10 +31,10 @@ export function latestRsvpFor(
   rsvps: RsvpRecord[],
   person: { email?: string; name?: string },
 ): RsvpRecord | null {
-  const name = String(person.name ?? "").trim().toLowerCase();
+  const name = personNameKey(person.name ?? "");
   if (!name) return null;
   const email = String(person.email ?? "").trim().toLowerCase();
-  const named = mergeRsvpLists(rsvps, []).filter((rsvp) => String(rsvp.name ?? "").trim().toLowerCase() === name);
+  const named = mergeRsvpLists(rsvps, []).filter((rsvp) => personNameKey(rsvp.name) === name);
   if (!named.length) return null;
   if (!email) return named[0];
   return named.find((rsvp) => String(rsvp.email ?? "").trim().toLowerCase() === email) ?? named[0];

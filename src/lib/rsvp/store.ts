@@ -310,15 +310,13 @@ export async function upsertRsvp(input: Partial<RsvpRecord>) {
 }
 
 export async function updateRsvpContact(input: { email?: string; name?: string; nextEmail: string }) {
-  const oldEmail = String(input.email ?? "").trim().toLowerCase();
   const name = String(input.name ?? "").trim().toLowerCase();
   const nextEmail = String(input.nextEmail ?? "").trim().toLowerCase();
   return commitRsvpChange((store) => {
     let changed = false;
     const rsvps = store.rsvps.map((rsvp) => {
-      const sameEmail = Boolean(oldEmail) && rsvp.email === oldEmail;
-      const sameName = Boolean(name) && rsvp.name.trim().toLowerCase() === name;
-      if ((!sameEmail && !sameName) || rsvp.email === nextEmail) return rsvp;
+      const sameName = Boolean(name) && rsvp.name.trim().toLowerCase().replace(/\s+/g, " ") === name.replace(/\s+/g, " ");
+      if (!sameName || rsvp.email === nextEmail) return rsvp;
       changed = true;
       return { ...rsvp, email: nextEmail };
     });

@@ -99,13 +99,26 @@ export function RsvpWizard({ initialName = "" }: { initialName?: string }) {
     return t(`stay.${area}`);
   }
 
+  function emailForGuest(firstName: string, lastName: string, ownEmail: string) {
+    const guest = `${firstName} ${lastName}`.trim().toLowerCase().replace(/\s+/g, " ");
+    const signedIn = [state.identity?.firstName, state.identity?.lastName]
+      .filter(Boolean)
+      .join(" ")
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, " ");
+    if (ownEmail.trim()) return ownEmail.trim();
+    if (guest && guest === signedIn) return state.identity?.email || "";
+    return "";
+  }
+
   function selectInvite(record: InviteRecord) {
     const household = householdNames(record);
     setInvite(record);
     setForm((prev) => ({
       ...prev,
       name: `${record.firstName} ${record.lastName}`,
-      email: record.email || state.identity?.email || prev.email,
+      email: emailForGuest(record.firstName, record.lastName, record.email || ""),
       events: eventsForInvite(record),
       guestCount: household.length,
       inviteId: record.id,
@@ -290,7 +303,7 @@ export function RsvpWizard({ initialName = "" }: { initialName?: string }) {
                     id: `new-${Date.now()}`,
                     firstName: first,
                     lastName: rest.join(" "),
-                    email: state.identity?.email || "",
+                    email: "",
                     location: "",
                     inItaly: false,
                     party: [],
