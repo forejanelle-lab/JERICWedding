@@ -13,7 +13,7 @@ const FOOTER_LINKS = [
   { href: "/rides", key: "footer.rides" },
   { href: "/play", key: "footer.play" },
   { href: "/rsvp", key: "footer.rsvp" },
-  { href: "/faq", key: "footer.faq" },
+  { href: "/things-to-do", key: "footer.faq" },
 ] as const;
 
 export function Footer() {

@@ -15,7 +15,6 @@ export const NAV_I18N: Record<string, string> = {
   "/play": "nav.play",
   "/songs": "nav.songs",
   "/things-to-do": "nav.todo",
-  "/faq": "nav.faq",
   "/registry": "nav.registry",
   "/": "nav.home",
 };

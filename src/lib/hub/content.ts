@@ -48,7 +48,6 @@ export const NAV_MORE = [
   { label: "Play", href: "/play" },
   { label: "Songs", href: "/songs" },
   { label: "To Do", href: "/things-to-do" },
-  { label: "FAQ", href: "/faq" },
   { label: "Registry", href: "/registry" },
 ] as const;
 

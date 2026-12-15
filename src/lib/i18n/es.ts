@@ -505,7 +505,7 @@ export const es: Record<string, string> = {
 
   "todo.eyebrow": "Antes del viaje",
   "todo.title": "Qué hacer",
-  "todo.description": "Unos pocos planes cerca de la finca, y una lista si vienen de fuera.",
+  "todo.description": "Respuestas a las preguntas frecuentes, y una lista si vienen de fuera.",
   "todo.area": "Por aquí",
   "todo.checks": "Si vienen de fuera",
   "todo.checksLead": "Toquen una línea cuando esté hecha. Las marcas se quedan en este dispositivo.",

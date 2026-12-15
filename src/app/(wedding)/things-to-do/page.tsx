@@ -1,22 +1,22 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { EditImage } from "@/components/site/EditImage";
 import { EditText } from "@/components/site/EditText";
 import { PageHeader, SectionWrap } from "@/components/site/PageHeader";
-import { AREA_PICKS, PLACES, TRAVEL_CHECKS } from "@/lib/hub/content";
+import { canEditWebsite } from "@/lib/hub/access";
+import { FAQ_ITEMS, TRAVEL_CHECKS } from "@/lib/hub/content";
 import { useHub } from "@/lib/hub/store";
-import { mapsUrl } from "@/lib/hub/utils";
 import { useI18n } from "@/lib/i18n/LanguageProvider";
 
-const picks = AREA_PICKS.flatMap((id) => {
-  const place = PLACES.find((item) => item.id === id);
-  return place ? [place] : [];
-});
+function faqHideId(index: number) {
+  return `faq.item.${index}`;
+}
 
 export default function ThingsToDoPage() {
-  const { state, savePlace } = useHub();
+  const { state, savePlace, hideSiteItem, showSiteItem } = useHub();
   const { t, has } = useI18n();
+  const admin = canEditWebsite(state);
   const saved = state.savedPlaces ?? [];
   const done = TRAVEL_CHECKS.filter((item) => saved.includes(`check-${item.id}`)).length;
 
@@ -28,45 +28,11 @@ export default function ThingsToDoPage() {
           editId="todo"
           eyebrow="Before you fly"
           title="To do"
-          description="A few outings near the venue, and a checklist if you're coming from abroad."
+          description="Answers to common questions, and a checklist if you're coming from abroad."
         />
 
         <div className="mx-auto mt-8 grid min-w-0 max-w-6xl gap-10 lg:grid-cols-2 lg:gap-14">
-          <section className="min-w-0">
-            <EditText id="todo.area" as="h2" className="font-serif text-2xl font-light tracking-[0.08em] uppercase">
-              Nearby
-            </EditText>
-            <ul className="mt-4 divide-y divide-taupe/15 rounded-2xl border border-taupe/15 bg-cream">
-              {picks.map((place) => (
-                <li key={place.id} className="flex gap-4 p-4">
-                  <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl">
-                    <EditImage id={`todo.${place.id}.image`} src={place.image} alt="" fill className="object-cover" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <EditText id={`todo.${place.id}.name`} as="h2" className="font-serif text-lg leading-tight">
-                        {place.name}
-                      </EditText>
-                      <EditText id={`todo.${place.id}.distance`} as="p" className="shrink-0 font-sans text-[0.6rem] uppercase tracking-[0.14em] text-taupe">
-                        {place.distance}
-                      </EditText>
-                    </div>
-                    <EditText id={`todo.${place.id}.description`} as="p" multiline className="mt-1 font-sans text-sm leading-snug text-charcoal/65">
-                      {place.description}
-                    </EditText>
-                    <a
-                      href={mapsUrl(place.mapQuery)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-2 inline-block font-sans text-[0.6rem] uppercase tracking-[0.16em] text-olive"
-                    >
-                      {t("ui.map")}
-                    </a>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <FaqColumn admin={admin} hidden={state.siteHidden ?? []} onHide={hideSiteItem} onShow={showSiteItem} />
 
           <section className="min-w-0">
             <div className="flex items-baseline justify-between gap-4">
@@ -128,5 +94,78 @@ export default function ThingsToDoPage() {
         </div>
       </SectionWrap>
     </main>
+  );
+}
+
+function FaqColumn({
+  admin,
+  hidden,
+  onHide,
+  onShow,
+}: {
+  admin: boolean;
+  hidden: string[];
+  onHide: (id: string) => void;
+  onShow: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState<number | null>(0);
+  const items = FAQ_ITEMS.map((item, index) => ({ item, index, hidden: hidden.includes(faqHideId(index)) })).filter(
+    (entry) => admin || !entry.hidden,
+  );
+
+  return (
+    <section id="faq" className="min-w-0">
+      <EditText id="faq.title" as="h2" className="font-serif text-2xl font-light tracking-[0.08em] uppercase">
+        FAQ
+      </EditText>
+      <div className="mt-4 divide-y divide-taupe/20 rounded-2xl border border-taupe/15 bg-cream px-4">
+        {items.map(({ item, index, hidden: removed }) => {
+          const isOpen = open === index;
+          return (
+            <div key={faqHideId(index)} className={`relative py-4 ${removed ? "opacity-55" : ""}`}>
+              {admin ? (
+                <button
+                  type="button"
+                  className="absolute right-0 top-4 z-[2] rounded-full bg-[#2D3B2D] px-3 py-1.5 font-sans text-[0.52rem] uppercase tracking-[0.16em] text-[#F9F7F2]"
+                  onClick={() => {
+                    const id = faqHideId(index);
+                    if (removed) onShow(id);
+                    else onHide(id);
+                  }}
+                >
+                  {removed ? t("ui.restore") : t("ui.delete")}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={`flex w-full items-start justify-between gap-4 text-left ${admin ? "pr-20" : ""}`}
+                onClick={() => setOpen(isOpen ? null : index)}
+                aria-expanded={isOpen}
+              >
+                <EditText
+                  id={`faq.${index}.question`}
+                  as="span"
+                  className="font-sans text-sm leading-snug tracking-normal text-charcoal"
+                >
+                  {item.question}
+                </EditText>
+                <span className={`text-taupe ${isOpen ? "rotate-45" : ""}`}>+</span>
+              </button>
+              {isOpen ? (
+                <EditText
+                  id={`faq.${index}.answer`}
+                  as="p"
+                  multiline
+                  className="mt-3 max-w-xl font-sans text-sm leading-relaxed text-charcoal/70"
+                >
+                  {item.answer}
+                </EditText>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

@@ -52,6 +52,7 @@ const REDIRECTS: Record<string, string> = {
   "/guestbook": "/",
   "/updates": "/",
   "/enter": "/",
+  "/faq": "/things-to-do",
 };
 
 export function middleware(request: NextRequest) {
@@ -79,6 +80,7 @@ export function middleware(request: NextRequest) {
   if (destination) {
     const url = request.nextUrl.clone();
     url.pathname = destination;
+    if (pathname === "/faq") url.hash = "faq";
     return withLocale(request, NextResponse.redirect(url));
   }
 
