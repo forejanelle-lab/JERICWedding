@@ -211,6 +211,25 @@ export async function upsertRsvp(input: Partial<RsvpRecord>) {
   return next;
 }
 
+export async function updateRsvpContact(input: { email?: string; name?: string; nextEmail: string }) {
+  const store = await loadRsvpStore();
+  const oldEmail = String(input.email ?? "").trim().toLowerCase();
+  const name = String(input.name ?? "").trim().toLowerCase();
+  const nextEmail = String(input.nextEmail ?? "").trim().toLowerCase();
+  let changed = false;
+  const rsvps = store.rsvps.map((rsvp) => {
+    const sameEmail = Boolean(oldEmail) && rsvp.email === oldEmail;
+    const sameName = Boolean(name) && rsvp.name.trim().toLowerCase() === name;
+    if ((!sameEmail && !sameName) || rsvp.email === nextEmail) return rsvp;
+    changed = true;
+    return { ...rsvp, email: nextEmail };
+  });
+  if (!changed) return store;
+  const next = { rsvps };
+  await saveRsvpStore(next);
+  return next;
+}
+
 export async function removeRsvp(id: string) {
   const store = await loadRsvpStore();
   const next = { rsvps: store.rsvps.filter((item) => item.id !== id) };

@@ -184,6 +184,26 @@ export async function replaceInvites(invites: InviteRecord[]) {
   return next;
 }
 
+export async function updateInviteContact(invite: InviteRecord) {
+  const normalized = normalizeInvite(invite);
+  if (!normalized) return loadInviteStore();
+  const store = await loadInviteStore();
+  const email = normalized.email.trim().toLowerCase();
+  const conflict = email
+    ? store.invites.find(
+        (item) => item.id !== normalized.id && String(item.email ?? "").trim().toLowerCase() === email,
+      )
+    : null;
+  if (conflict) throw new Error("email-taken");
+  const exists = store.invites.some((item) => item.id === normalized.id);
+  const invites = exists
+    ? store.invites.map((item) => (item.id === normalized.id ? normalized : item))
+    : [normalized, ...store.invites];
+  const next = { invites };
+  await saveInviteStore(next);
+  return next;
+}
+
 export async function upsertStoredInvite(invite: Partial<InviteRecord>) {
   const normalized = normalizeInvite(invite);
   if (!normalized) return loadInviteStore();

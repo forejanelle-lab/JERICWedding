@@ -235,6 +235,21 @@ export async function syncDigestEmails(emails: string[]) {
   return next;
 }
 
+export async function replaceDigestEmail(from: string, to: string) {
+  const previous = normalizeEmail(from);
+  const nextEmail = normalizeEmail(to);
+  if (!previous || !nextEmail || previous === nextEmail || !isUsableEmail(nextEmail)) return loadDigestStore();
+  const store = await loadDigestStore();
+  const swap = (email: string) => (normalizeEmail(email) === previous ? nextEmail : email);
+  const next = {
+    ...store,
+    subscribers: [...new Set(store.subscribers.map(swap))],
+    unsubscribed: [...new Set(store.unsubscribed.map(swap))],
+  };
+  await saveDigestStore(next);
+  return next;
+}
+
 export async function unsubscribeEmail(email: string) {
   const value = normalizeEmail(email);
   const store = await loadDigestStore();

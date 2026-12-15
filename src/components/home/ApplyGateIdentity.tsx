@@ -50,6 +50,31 @@ export function ApplyGateIdentity({ session }: { session: GateSession }) {
         // A missing admin cookie is fine if storage is blocked.
       }
     }
+    const sessionEmail = String(session.email ?? "").trim().toLowerCase();
+    let pendingEmail = "";
+    try {
+      pendingEmail = window.sessionStorage.getItem("jeric-contact-email")?.trim().toLowerCase() ?? "";
+    } catch {
+      pendingEmail = "";
+    }
+    if (pendingEmail && sessionEmail === pendingEmail) {
+      try {
+        window.sessionStorage.removeItem("jeric-contact-email");
+      } catch {
+        // The saved email already matches this visit.
+      }
+      pendingEmail = "";
+    }
+    const sameName = Boolean(
+      state.identity &&
+        state.identity.firstName === session.firstName &&
+        state.identity.lastName === session.lastName &&
+        session.firstName,
+    );
+    if (pendingEmail && pendingEmail !== sessionEmail && sameName) {
+      joining.current = false;
+      return;
+    }
     recordGuestEntry({
       inviteId: session.inviteId,
       firstName: session.firstName,
@@ -59,7 +84,6 @@ export function ApplyGateIdentity({ session }: { session: GateSession }) {
       fromList: session.fromList,
     });
     const signedInEmail = String(state.identity?.email ?? "").trim().toLowerCase();
-    const sessionEmail = String(session.email ?? "").trim().toLowerCase();
     const samePerson = Boolean(
       state.identity &&
         ((sessionEmail && signedInEmail === sessionEmail) ||

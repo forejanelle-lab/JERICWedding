@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PageHeader, SectionWrap } from "@/components/site/PageHeader";
 import { canEditWebsite, canSeeEvent, isWeekendEventHidden } from "@/lib/hub/access";
 import { PLACES, STAY_LABELS } from "@/lib/hub/content";
@@ -14,8 +15,9 @@ import { requestRideDigestUnsubscribe } from "@/lib/rides/client";
 const STAY_AREAS = Object.keys(STAY_LABELS) as StayArea[];
 
 export default function DashboardPage() {
-  const { state, me, signOut, updateStay, updateMyAddress } = useHub();
+  const { state, me, signOut, updateStay, updateMyAddress, updateMyContact } = useHub();
   const { t, locale } = useI18n();
+  const router = useRouter();
 
   if (!state.identity || !me) {
     return (
@@ -58,8 +60,16 @@ export default function DashboardPage() {
 
       <SectionWrap className="bg-cream">
         <AddressEditor
-          savedAddress={me.address || matchingInviteAddress(state.invites, state.identity) || ""}
+          savedAddress={me.address || matchingInvite(state.invites, state.identity)?.address || ""}
           onSave={updateMyAddress}
+        />
+        <ContactEditor
+          savedEmail={state.identity.email || ""}
+          savedPhone={matchingInvite(state.invites, state.identity)?.phone || ""}
+          onSave={async (email, phone) => {
+            await updateMyContact(email, phone);
+            router.refresh();
+          }}
         />
         <div className="mx-auto mt-4 grid max-w-4xl gap-4 md:grid-cols-2">
           <article className="soft-card p-6">
@@ -156,16 +166,16 @@ export default function DashboardPage() {
   );
 }
 
-function matchingInviteAddress(
-  invites: { email?: string; firstName?: string; lastName?: string; address?: string; party?: string[] }[],
+function matchingInvite(
+  invites: { email?: string; firstName?: string; lastName?: string; address?: string; phone?: string; party?: string[] }[],
   identity: { email?: string; firstName?: string; lastName?: string } | null,
 ) {
-  if (!identity) return "";
+  if (!identity) return null;
   const email = identity.email?.trim().toLowerCase() ?? "";
   const first = identity.firstName?.trim().toLowerCase() ?? "";
   const last = identity.lastName?.trim().toLowerCase() ?? "";
   const full = `${first} ${last}`.trim();
-  const match =
+  return (
     invites.find((invite) => email && (invite.email ?? "").trim().toLowerCase() === email) ??
     invites.find(
       (invite) =>
@@ -173,10 +183,9 @@ function matchingInviteAddress(
         (invite.lastName ?? "").trim().toLowerCase() === last &&
         first,
     ) ??
-    invites.find((invite) =>
-      (invite.party ?? []).some((name) => name.trim().toLowerCase() === full),
-    );
-  return match?.address?.trim() ?? "";
+    invites.find((invite) => (invite.party ?? []).some((name) => name.trim().toLowerCase() === full)) ??
+    null
+  );
 }
 
 function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave: (address: string) => void }) {
@@ -216,6 +225,106 @@ function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave:
       <button type="submit" className="btn-primary min-h-11 shrink-0 px-5">
         {saved ? t("me.addressSaved") : t("me.saveAddress")}
       </button>
+    </form>
+  );
+}
+
+function ContactEditor({
+  savedEmail,
+  savedPhone,
+  onSave,
+}: {
+  savedEmail: string;
+  savedPhone: string;
+  onSave: (email: string, phone: string) => Promise<void>;
+}) {
+  const { t } = useI18n();
+  const [email, setEmail] = useState(savedEmail);
+  const [phone, setPhone] = useState(savedPhone);
+  const [touched, setTouched] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!touched) {
+      setEmail(savedEmail);
+      setPhone(savedPhone);
+    }
+  }, [savedEmail, savedPhone, touched]);
+
+  return (
+    <form
+      className="mx-auto mt-4 flex max-w-4xl flex-col gap-3 rounded-2xl border border-taupe/15 bg-ivory px-4 py-3 lg:flex-row lg:items-end"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const nextEmail = email.trim();
+        if (nextEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+          setError(t("me.emailInvalid"));
+          setSaved(false);
+          return;
+        }
+        setBusy(true);
+        setError("");
+        void onSave(nextEmail, phone.trim())
+          .then(() => {
+            setSaved(true);
+            setTouched(false);
+          })
+          .catch((reason: unknown) => {
+            const code = reason instanceof Error ? reason.message : "";
+            setSaved(false);
+            setError(
+              code === "email"
+                ? t("me.emailInvalid")
+                : code === "email-taken"
+                  ? t("me.emailTaken")
+                  : t("me.contactFailed"),
+            );
+          })
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label className="block min-w-0 flex-1">
+        <span className="label-caps">{t("me.email")}</span>
+        <input
+          className="input-line"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          value={email}
+          placeholder={t("me.emailPh")}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setTouched(true);
+            setSaved(false);
+            setError("");
+          }}
+        />
+      </label>
+      <label className="block min-w-0 flex-1">
+        <span className="label-caps">{t("me.phone")}</span>
+        <input
+          className="input-line"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          value={phone}
+          placeholder={t("me.phonePh")}
+          onChange={(event) => {
+            setPhone(event.target.value);
+            setTouched(true);
+            setSaved(false);
+            setError("");
+          }}
+        />
+      </label>
+      <div className="flex shrink-0 flex-col gap-1">
+        <button type="submit" className="btn-primary min-h-11 px-5" disabled={busy}>
+          {saved ? t("me.contactSaved") : t("me.saveContact")}
+        </button>
+        {error ? <p className="font-sans text-xs text-[#C45C4A]">{error}</p> : null}
+      </div>
     </form>
   );
 }

@@ -436,6 +436,7 @@ type HubContextValue = {
   updateStay: (stay: StayArea | null) => void;
   updateProfile: (patch: Partial<Pick<Guest, "city" | "side" | "events">>) => void;
   updateMyAddress: (address: string) => void;
+  updateMyContact: (email: string, phone: string) => Promise<void>;
   postRide: (input: {
     kind: RideKind;
     from: string;
@@ -1057,6 +1058,77 @@ export function HubProvider({
         guests: prev.guests.map((guest) =>
           guest.id === prev.identity?.guestId ? { ...guest, address: value } : guest,
         ),
+      };
+    });
+  }, []);
+
+  const updateMyContact = useCallback(async (email: string, phone: string) => {
+    const response = await fetch("/api/me/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, phone }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string; email?: string; phone?: string };
+    if (!response.ok) {
+      throw new Error(data.error || "save-failed");
+    }
+    const nextEmail = String(data.email ?? "").trim().toLowerCase();
+    const nextPhone = String(data.phone ?? "").trim();
+    try {
+      window.sessionStorage.setItem("jeric-contact-email", nextEmail);
+    } catch {
+      // The visit can still keep the saved email in memory.
+    }
+    setState((prev) => {
+      if (!prev.identity) return prev;
+      const oldEmail = String(prev.identity.email ?? "").trim().toLowerCase();
+      const first = String(prev.identity.firstName ?? "").trim().toLowerCase();
+      const last = String(prev.identity.lastName ?? "").trim().toLowerCase();
+      const full = `${first} ${last}`.trim();
+      const samePerson = (invite: InviteRecord) => {
+        if (oldEmail && String(invite.email ?? "").trim().toLowerCase() === oldEmail) return true;
+        if (
+          String(invite.firstName ?? "").trim().toLowerCase() === first &&
+          String(invite.lastName ?? "").trim().toLowerCase() === last &&
+          first
+        ) {
+          return true;
+        }
+        return Boolean(full && householdNames(invite).some((name) => name.toLowerCase() === full));
+      };
+      const matched = prev.invites.some(samePerson);
+      const invites = matched
+        ? prev.invites.map((invite) => (samePerson(invite) ? { ...invite, email: nextEmail, phone: nextPhone } : invite))
+        : [
+            {
+              id: uid("inv"),
+              firstName: prev.identity.firstName,
+              lastName: prev.identity.lastName,
+              email: nextEmail,
+              phone: nextPhone,
+              location: "",
+              inItaly: false,
+              party: [],
+              events: ["welcome", "ceremony", "reception", "brunch"] as EventId[],
+              tags: [...DEFAULT_GUEST_TAGS],
+              invited: true,
+              entered: true,
+            },
+            ...prev.invites,
+          ];
+      return {
+        ...prev,
+        identity: { ...prev.identity, email: nextEmail },
+        invites,
+        guests: prev.guests.map((guest) =>
+          guest.id === prev.identity?.guestId ? { ...guest, email: nextEmail } : guest,
+        ),
+        rsvps: prev.rsvps.map((rsvp) => {
+          const sameEmail = Boolean(oldEmail) && String(rsvp.email ?? "").trim().toLowerCase() === oldEmail;
+          const sameName = String(rsvp.name ?? "").trim().toLowerCase() === full;
+          if (!sameEmail && !sameName) return rsvp;
+          return { ...rsvp, email: nextEmail };
+        }),
       };
     });
   }, []);
@@ -2010,6 +2082,7 @@ export function HubProvider({
       updateStay,
       updateProfile,
       updateMyAddress,
+      updateMyContact,
       postRide,
       updateRide,
       deleteRide,
@@ -2078,6 +2151,7 @@ export function HubProvider({
       updateStay,
       updateProfile,
       updateMyAddress,
+      updateMyContact,
       postRide,
       updateRide,
       deleteRide,
