@@ -188,11 +188,13 @@ function matchingInvite(
   );
 }
 
-function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave: (address: string) => void }) {
+function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave: (address: string) => Promise<void> }) {
   const { t } = useI18n();
   const [address, setAddress] = useState(savedAddress);
   const [touched, setTouched] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!touched) setAddress(savedAddress);
@@ -203,9 +205,18 @@ function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave:
       className="mx-auto flex max-w-4xl flex-col gap-3 rounded-2xl border border-taupe/15 bg-ivory px-4 py-3 sm:flex-row sm:items-end"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(address);
-        setSaved(true);
-        setTouched(false);
+        setBusy(true);
+        setError("");
+        void onSave(address)
+          .then(() => {
+            setSaved(true);
+            setTouched(false);
+          })
+          .catch(() => {
+            setSaved(false);
+            setError(t("me.contactFailed"));
+          })
+          .finally(() => setBusy(false));
       }}
     >
       <label className="block min-w-0 flex-1">
@@ -219,12 +230,16 @@ function AddressEditor({ savedAddress, onSave }: { savedAddress: string; onSave:
             setAddress(event.target.value);
             setTouched(true);
             setSaved(false);
+            setError("");
           }}
         />
       </label>
-      <button type="submit" className="btn-primary min-h-11 shrink-0 px-5">
-        {saved ? t("me.addressSaved") : t("me.saveAddress")}
-      </button>
+      <div className="flex shrink-0 flex-col gap-1">
+        <button type="submit" className="btn-primary min-h-11 px-5" disabled={busy}>
+          {saved ? t("me.addressSaved") : t("me.saveAddress")}
+        </button>
+        {error ? <p className="font-sans text-xs text-[#C45C4A]">{error}</p> : null}
+      </div>
     </form>
   );
 }

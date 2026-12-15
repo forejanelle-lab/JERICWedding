@@ -435,7 +435,7 @@ type HubContextValue = {
   updateVisibility: (visibility: Partial<Visibility>) => void;
   updateStay: (stay: StayArea | null) => void;
   updateProfile: (patch: Partial<Pick<Guest, "city" | "side" | "events">>) => void;
-  updateMyAddress: (address: string) => void;
+  updateMyAddress: (address: string) => Promise<void>;
   updateMyContact: (email: string, phone: string) => Promise<void>;
   postRide: (input: {
     kind: RideKind;
@@ -1012,8 +1012,18 @@ export function HubProvider({
     });
   }, []);
 
-  const updateMyAddress = useCallback((address: string) => {
+  const updateMyAddress = useCallback(async (address: string) => {
     const value = address.trim();
+    const response = await fetch("/api/me/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ address: value }),
+    });
+    const data = (await response.json().catch(() => ({}))) as { error?: string; address?: string };
+    if (!response.ok) {
+      throw new Error(data.error || "save-failed");
+    }
+    const nextAddress = String(data.address ?? value).trim();
     setState((prev) => {
       if (!prev.identity) return prev;
       const email = String(prev.identity.email ?? "").trim().toLowerCase();
@@ -1033,30 +1043,30 @@ export function HubProvider({
       };
       const matched = prev.invites.some(samePerson);
       const invites = matched
-        ? prev.invites.map((invite) => (samePerson(invite) ? { ...invite, address: value } : invite))
+        ? prev.invites.map((invite) => (samePerson(invite) ? { ...invite, address: nextAddress } : invite))
         : [
-              {
-                id: uid("inv"),
-                firstName: prev.identity.firstName,
-                lastName: prev.identity.lastName,
-                email: prev.identity.email,
-                location: "",
-                address: value,
-                inItaly: false,
-                party: [],
-                events: ["welcome", "ceremony", "reception", "brunch"] as EventId[],
-                tags: [...DEFAULT_GUEST_TAGS],
-                invited: true,
-                entered: true,
-              },
-              ...prev.invites,
-            ];
-      void syncSharedInvites(invites);
+            {
+              id: uid("inv"),
+              firstName: prev.identity.firstName,
+              lastName: prev.identity.lastName,
+              email: prev.identity.email,
+              phone: "",
+              location: "",
+              address: nextAddress,
+              inItaly: false,
+              party: [],
+              events: ["welcome", "ceremony", "reception", "brunch"] as EventId[],
+              tags: [...DEFAULT_GUEST_TAGS],
+              invited: true,
+              entered: true,
+            },
+            ...prev.invites,
+          ];
       return {
         ...prev,
         invites,
         guests: prev.guests.map((guest) =>
-          guest.id === prev.identity?.guestId ? { ...guest, address: value } : guest,
+          guest.id === prev.identity?.guestId ? { ...guest, address: nextAddress } : guest,
         ),
       };
     });
